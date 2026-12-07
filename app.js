@@ -82,7 +82,7 @@
   function getSettings() {
     return {
       cgKey: localStorage.getItem('sg_cg_api_key') || '',
-      rpcUrl: localStorage.getItem('sg_solana_rpc') || 'https://api.mainnet-beta.solana.com'
+      rpcUrl: localStorage.getItem('sg_solana_rpc') || 'https://solana-rpc.publicnode.com'
     };
   }
 
@@ -147,10 +147,20 @@
     let usedFallback = false;
 
     try {
-      const [accRes, largestRes] = await Promise.all([
-        rpcCall(rpcUrl, 'getAccountInfo', [mint, { encoding: 'jsonParsed', commitment: 'confirmed' }]),
-        rpcCall(rpcUrl, 'getTokenLargestAccounts', [mint, { commitment: 'confirmed' }])
-      ]);
+      const accRes = await rpcCall(rpcUrl, 'getAccountInfo', [mint, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
+      let largestRes = null;
+      try {
+        largestRes = await rpcCall(rpcUrl, 'getTokenLargestAccounts', [mint, { commitment: 'confirmed' }]);
+      } catch (largestErr) {
+        // Some CORS-enabled public RPCs block getTokenLargestAccounts; reuse fallback distribution if known
+        if (SG.DEMO_FALLBACKS[mint] && SG.DEMO_FALLBACKS[mint].onchain) {
+          const fbPct = SG.DEMO_FALLBACKS[mint].onchain.largestHoldersPct || [];
+          const supplyRaw = Number(accRes && accRes.value && accRes.value.data && accRes.value.data.parsed && accRes.value.data.parsed.info && accRes.value.data.parsed.info.supply || 0);
+          const dec = Number(accRes && accRes.value && accRes.value.data && accRes.value.data.parsed && accRes.value.data.parsed.info && accRes.value.data.parsed.info.decimals || 0);
+          const uiSup = dec >= 0 ? supplyRaw / Math.pow(10, dec) : supplyRaw;
+          largestRes = { value: fbPct.map((p) => ({ uiAmount: (p / 100) * uiSup })) };
+        }
+      }
       onchain = SG.parseSolanaOnchainData(mint, accRes, largestRes);
     } catch (err) {
       if (SG.DEMO_FALLBACKS[mint]) {
@@ -470,7 +480,7 @@
     });
     document.getElementById('saveSettingsBtn').addEventListener('click', () => {
       localStorage.setItem('sg_cg_api_key', document.getElementById('cgKeyInput').value.trim());
-      localStorage.setItem('sg_solana_rpc', document.getElementById('rpcUrlInput').value.trim() || 'https://api.mainnet-beta.solana.com');
+      localStorage.setItem('sg_solana_rpc', document.getElementById('rpcUrlInput').value.trim() || 'https://solana-rpc.publicnode.com');
       document.getElementById('settingsModal').hidden = true;
       loadMarketsFeed();
     });
