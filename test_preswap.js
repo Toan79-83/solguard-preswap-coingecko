@@ -1,0 +1,115 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const SG = require('./analyzer.js');
+
+function runTests() {
+  let passed = 0;
+  function test(name, fn) {
+    fn();
+    passed++;
+    console.log(`[PASS] ${name}`);
+  }
+
+  test('isValidSolanaMint accepts real Solana mints and rejects malformed ones', () => {
+    assert.equal(SG.isValidSolanaMint('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'), true);
+    assert.equal(SG.isValidSolanaMint('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'), true);
+    assert.equal(SG.isValidSolanaMint('B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy'), true);
+    assert.equal(SG.isValidSolanaMint('0x1234567890abcdef'), false);
+    assert.equal(SG.isValidSolanaMint('O0IlInvalidBase58'), false);
+    assert.equal(SG.isValidSolanaMint('short'), false);
+  });
+
+  test('parseCoinGeckoContract extracts market cap, FDV, volume, and trust tickers', () => {
+    const parsed = SG.parseCoinGeckoContract({
+      id: 'jupiter-exchange-solana',
+      symbol: 'jup',
+      name: 'Jupiter',
+      image: { small: 'https://example.com/jup.png' },
+      market_data: {
+        current_price: { usd: 0.95 },
+        price_change_percentage_24h: 3.5,
+        market_cap: { usd: 1000000000 },
+        fully_diluted_valuation: { usd: 9000000000 },
+        total_volume: { usd: 120000000 }
+      },
+      tickers: [
+        { trust_score: 'green' },
+        { trust_score: 'green' },
+        { trust_score: 'yellow' }
+      ]
+    });
+
+    assert.equal(parsed.symbol, 'JUP');
+    assert.equal(parsed.verifiedOnCoinGecko, true);
+    assert.equal(parsed.priceUsd, 0.95);
+    assert.equal(parsed.tickersCount, 3);
+    assert.equal(parsed.greenTrustTickers, 2);
+  });
+
+  test('parseSolanaOnchainData parses SPL jsonParsed mint & computes top holder %', () => {
+    const mockAccount = {
+      value: {
+        owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+        data: {
+          parsed: {
+            type: 'mint',
+            info: {
+              decimals: 6,
+              supply: '1000000000000', // 1,000,000 tokens
+              mintAuthority: null,
+              freezeAuthority: null,
+              isInitialized: true
+            }
+          }
+        }
+      }
+    };
+    const mockLargest = {
+      value: [
+        { uiAmount: 200000 }, // 20%
+        { uiAmount: 100000 }, // 10%
+        { uiAmount: 50000 }   // 5%
+      ]
+    };
+    const onchain = SG.parseSolanaOnchainData('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', mockAccount, mockLargest);
+    assert.equal(onchain.decimals, 6);
+    assert.equal(onchain.supplyUi, 1000000);
+    assert.equal(onchain.mintAuthority, null);
+    assert.equal(onchain.freezeAuthority, null);
+    assert.deepEqual(onchain.largestHoldersPct, [20, 10, 5]);
+  });
+
+  test('computePreSwapReport classifies healthy token as SAFE', () => {
+    const jup = SG.DEMO_FALLBACKS['JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'];
+    const report = SG.computePreSwapReport(jup.onchain, jup.coingecko);
+    assert.equal(report.verdict, 'SAFE');
+    assert.ok(report.score >= 80);
+    assert.equal(report.fdvToMcapRatio, 7.42);
+  });
+
+  test('computePreSwapReport flags active mint/freeze, high concentration & selloff as HIGH_RISK', () => {
+    const risky = SG.DEMO_FALLBACKS['SIMULATED_HIGH_RISK_DEMO'];
+    const report = SG.computePreSwapReport(risky.onchain, risky.coingecko);
+    assert.equal(report.verdict, 'HIGH_RISK');
+    assert.ok(report.score < 50);
+    const codes = new Set(report.findings.map((f) => f.code));
+    assert.ok(codes.has('MINT_AUTH_ACTIVE'));
+    assert.ok(codes.has('FREEZE_AUTH_ACTIVE'));
+    assert.ok(codes.has('TOP_HOLDERS_HIGH'));
+    assert.ok(codes.has('UNLISTED_COINGECKO'));
+    assert.ok(codes.has('SHARP_SELLOFF_24H'));
+  });
+
+  test('Required project files (.env.example, README.md, index.html, style.css, app.js) exist', () => {
+    for (const file of ['index.html', 'style.css', 'analyzer.js', 'app.js', '.env.example', 'README.md']) {
+      assert.ok(fs.existsSync(path.join(__dirname, file)), `Missing ${file}`);
+    }
+  });
+
+  console.log(`\nALL SOLGUARD PRESWAP TESTS PASSED (${passed}/${passed})`);
+}
+
+runTests();

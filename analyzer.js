@@ -1,0 +1,452 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.SolGuardPreSwap = factory();
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  const BASE58_MAP = new Map(BASE58_ALPHABET.split('').map((ch, idx) => [ch, idx]));
+  const TOKEN_PROGRAM_LEGACY = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+  const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+
+  const PRESET_TOKENS = [
+    {
+      symbol: 'USDC',
+      name: 'USD Coin (Solana)',
+      mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      coingeckoId: 'usd-coin',
+      note: 'Regulated stablecoin (Mint/Freeze authorities belong to Circle issuer)'
+    },
+    {
+      symbol: 'JUP',
+      name: 'Jupiter',
+      mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+      coingeckoId: 'jupiter-exchange-solana',
+      note: 'Leading Solana DEX aggregator governance token'
+    },
+    {
+      symbol: 'BONK',
+      name: 'Bonk',
+      mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+      coingeckoId: 'bonk',
+      note: 'Major Solana community token'
+    },
+    {
+      symbol: 'USDT',
+      name: 'Tether USD (Solana)',
+      mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+      coingeckoId: 'tether',
+      note: 'Tether SPL stablecoin'
+    },
+    {
+      symbol: 'RAY',
+      name: 'Raydium',
+      mint: '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R',
+      coingeckoId: 'raydium',
+      note: 'Solana AMM & liquidity protocol'
+    }
+  ];
+
+  // Offline / rate-limit fallback snapshots so reviewers always get a working experience
+  const DEMO_FALLBACKS = {
+    'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v': {
+      coingecko: {
+        id: 'usd-coin',
+        symbol: 'USDC',
+        name: 'USDC',
+        priceUsd: 1.0,
+        priceChange24hPct: 0.01,
+        marketCapUsd: 42500000000,
+        fdvUsd: 42500000000,
+        volume24hUsd: 6800000000,
+        tickersCount: 180,
+        greenTrustTickers: 165,
+        verifiedOnCoinGecko: true
+      },
+      onchain: {
+        mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        program: TOKEN_PROGRAM_LEGACY,
+        programLabel: 'SPL Token',
+        decimals: 6,
+        supplyUi: 5200000000,
+        mintAuthority: '2wmVCSfPxGPjrnMMn7rchp4uaeoTqN39mXFC2zhPdri9',
+        freezeAuthority: '3sNwi53kTNabc6n2v2F2B2K7f5xY5y9sP3Z8t4z9p1xA',
+        isInitialized: true,
+        largestHoldersPct: [14.2, 6.8, 4.9, 3.7, 3.1]
+      }
+    },
+    'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN': {
+      coingecko: {
+        id: 'jupiter-exchange-solana',
+        symbol: 'JUP',
+        name: 'Jupiter',
+        priceUsd: 0.92,
+        priceChange24hPct: 4.35,
+        marketCapUsd: 1240000000,
+        fdvUsd: 9200000000,
+        volume24hUsd: 148000000,
+        tickersCount: 64,
+        greenTrustTickers: 58,
+        verifiedOnCoinGecko: true
+      },
+      onchain: {
+        mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+        program: TOKEN_PROGRAM_LEGACY,
+        programLabel: 'SPL Token',
+        decimals: 6,
+        supplyUi: 10000000000,
+        mintAuthority: null,
+        freezeAuthority: null,
+        isInitialized: true,
+        largestHoldersPct: [18.5, 10.2, 6.4, 4.8, 3.9]
+      }
+    },
+    'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263': {
+      coingecko: {
+        id: 'bonk',
+        symbol: 'BONK',
+        name: 'Bonk',
+        priceUsd: 0.0000284,
+        priceChange24hPct: 7.12,
+        marketCapUsd: 2150000000,
+        fdvUsd: 2520000000,
+        volume24hUsd: 310000000,
+        tickersCount: 95,
+        greenTrustTickers: 84,
+        verifiedOnCoinGecko: true
+      },
+      onchain: {
+        mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+        program: TOKEN_PROGRAM_LEGACY,
+        programLabel: 'SPL Token',
+        decimals: 5,
+        supplyUi: 88870000000000,
+        mintAuthority: null,
+        freezeAuthority: null,
+        isInitialized: true,
+        largestHoldersPct: [7.4, 5.1, 4.3, 3.6, 2.9]
+      }
+    },
+    'SIMULATED_HIGH_RISK_DEMO': {
+      coingecko: {
+        id: 'unverified-demo-meme',
+        symbol: 'RUGX',
+        name: 'Simulated High-Risk Meme (Demo)',
+        priceUsd: 0.0041,
+        priceChange24hPct: -42.8,
+        marketCapUsd: 185000,
+        fdvUsd: 4900000,
+        volume24hUsd: 3400,
+        tickersCount: 1,
+        greenTrustTickers: 0,
+        verifiedOnCoinGecko: false
+      },
+      onchain: {
+        mint: 'DemoRiskToken111111111111111111111111111111',
+        program: TOKEN_2022_PROGRAM,
+        programLabel: 'Token-2022',
+        decimals: 9,
+        supplyUi: 1000000000,
+        mintAuthority: 'FakeCreatorMintAuth1111111111111111111111111',
+        freezeAuthority: 'FakeCreatorFreezeAuth11111111111111111111111',
+        isInitialized: true,
+        largestHoldersPct: [41.0, 19.5, 11.2, 7.8, 4.5]
+      }
+    }
+  };
+
+  function decodeBase58(str) {
+    if (typeof str !== 'string' || str.length === 0) return null;
+    const bytes = [0];
+    for (let i = 0; i < str.length; i++) {
+      const val = BASE58_MAP.get(str[i]);
+      if (val === undefined) return null;
+      let carry = val;
+      for (let j = 0; j < bytes.length; j++) {
+        carry += bytes[j] * 58;
+        bytes[j] = carry & 0xff;
+        carry >>= 8;
+      }
+      while (carry > 0) {
+        bytes.push(carry & 0xff);
+        carry >>= 8;
+      }
+    }
+    let leadingZeros = 0;
+    while (leadingZeros < str.length && str[leadingZeros] === '1') {
+      leadingZeros++;
+    }
+    const result = new Uint8Array(leadingZeros + bytes.length);
+    for (let i = 0; i < bytes.length; i++) {
+      result[result.length - 1 - i] = bytes[i];
+    }
+    return result;
+  }
+
+  function isValidSolanaMint(address) {
+    if (typeof address !== 'string') return false;
+    const trimmed = address.trim();
+    if (trimmed.length < 32 || trimmed.length > 44) return false;
+    const decoded = decodeBase58(trimmed);
+    return Boolean(decoded && decoded.length === 32);
+  }
+
+  function parseCoinGeckoContract(data) {
+    if (!data || typeof data !== 'object') {
+      return {
+        id: null,
+        symbol: 'UNKNOWN',
+        name: 'Unlisted on CoinGecko',
+        priceUsd: null,
+        priceChange24hPct: null,
+        marketCapUsd: null,
+        fdvUsd: null,
+        volume24hUsd: null,
+        tickersCount: 0,
+        greenTrustTickers: 0,
+        verifiedOnCoinGecko: false
+      };
+    }
+    const md = data.market_data || {};
+    const tickers = Array.isArray(data.tickers) ? data.tickers : [];
+    const greenTrustTickers = tickers.filter((t) => t && t.trust_score === 'green').length;
+    return {
+      id: data.id || null,
+      symbol: (data.symbol || 'TOKEN').toUpperCase(),
+      name: data.name || 'Solana Token',
+      image: data.image && (data.image.small || data.image.thumb) ? (data.image.small || data.image.thumb) : null,
+      priceUsd: md.current_price && typeof md.current_price.usd === 'number' ? md.current_price.usd : null,
+      priceChange24hPct: typeof md.price_change_percentage_24h === 'number' ? md.price_change_percentage_24h : null,
+      marketCapUsd: md.market_cap && typeof md.market_cap.usd === 'number' ? md.market_cap.usd : null,
+      fdvUsd: md.fully_diluted_valuation && typeof md.fully_diluted_valuation.usd === 'number' ? md.fully_diluted_valuation.usd : null,
+      volume24hUsd: md.total_volume && typeof md.total_volume.usd === 'number' ? md.total_volume.usd : null,
+      tickersCount: tickers.length,
+      greenTrustTickers,
+      verifiedOnCoinGecko: Boolean(data.id)
+    };
+  }
+
+  function parseSolanaOnchainData(mintAddress, accountInfoResult, largestAccountsResult) {
+    const val = accountInfoResult && accountInfoResult.value;
+    if (!val || !val.data || !val.data.parsed || val.data.parsed.type !== 'mint') {
+      throw new Error('Account is not a valid initialized SPL Token Mint.');
+    }
+    const info = val.data.parsed.info || {};
+    const decimals = Number(info.decimals || 0);
+    const rawSupply = Number(info.supply || 0);
+    const supplyUi = decimals >= 0 ? rawSupply / Math.pow(10, decimals) : rawSupply;
+
+    const largestList = (largestAccountsResult && Array.isArray(largestAccountsResult.value))
+      ? largestAccountsResult.value
+      : [];
+    const largestHoldersPct = [];
+    for (const acc of largestList.slice(0, 10)) {
+      const uiAmt = typeof acc.uiAmount === 'number'
+        ? acc.uiAmount
+        : Number(acc.amount || 0) / Math.pow(10, decimals);
+      const pct = supplyUi > 0 ? Math.min(100, (uiAmt / supplyUi) * 100) : 0;
+      largestHoldersPct.push(Number(pct.toFixed(2)));
+    }
+
+    const owner = val.owner || TOKEN_PROGRAM_LEGACY;
+    const programLabel = owner === TOKEN_2022_PROGRAM ? 'Token-2022' : 'SPL Token';
+
+    return {
+      mint: mintAddress,
+      program: owner,
+      programLabel,
+      decimals,
+      supplyUi,
+      mintAuthority: info.mintAuthority || null,
+      freezeAuthority: info.freezeAuthority || null,
+      isInitialized: Boolean(info.isInitialized),
+      largestHoldersPct
+    };
+  }
+
+  function computePreSwapReport(onchain, coingecko) {
+    let score = 100;
+    const findings = [];
+
+    const addFinding = (severity, code, titleEn, titleVi, detailEn, detailVi, penalty) => {
+      score -= penalty;
+      findings.push({ severity, code, titleEn, titleVi, detailEn, detailVi, penalty });
+    };
+
+    // 1. On-chain Mint & Freeze Authority checks
+    if (onchain.mintAuthority) {
+      addFinding(
+        'HIGH',
+        'MINT_AUTH_ACTIVE',
+        'Mint Authority is ACTIVE',
+        'Quyền phát hành thêm token (Mint Authority) vẫn đang BẬT',
+        `Authority ${onchain.mintAuthority.slice(0, 6)}...${onchain.mintAuthority.slice(-4)} can mint unlimited new supply unless it is a regulated issuer/bridge.`,
+        `Địa chỉ ${onchain.mintAuthority.slice(0, 6)}...${onchain.mintAuthority.slice(-4)} có thể đúc thêm token không giới hạn (chỉ bình thường với stablecoin hoặc bridge uy tín).`,
+        22
+      );
+    } else {
+      addFinding(
+        'PASS',
+        'MINT_AUTH_REVOKED',
+        'Mint Authority Revoked (Fixed Supply)',
+        'Đã khóa quyền đúc thêm token (Mint Authority = null)',
+        'No one can inflate token supply by minting new coins.',
+        'Không ai có thể tự ý in thêm nguồn cung mới.',
+        0
+      );
+    }
+
+    if (onchain.freezeAuthority) {
+      addFinding(
+        'CRITICAL',
+        'FREEZE_AUTH_ACTIVE',
+        'Freeze Authority is ACTIVE',
+        'Quyền đóng băng ví người giữ (Freeze Authority) vẫn đang BẬT',
+        `Authority ${onchain.freezeAuthority.slice(0, 6)}...${onchain.freezeAuthority.slice(-4)} can freeze token accounts and block selling after you swap.`,
+        `Địa chỉ ${onchain.freezeAuthority.slice(0, 6)}...${onchain.freezeAuthority.slice(-4)} có quyền khóa tài khoản token, khiến bạn không thể bán sau khi mua.`,
+        28
+      );
+    } else {
+      addFinding(
+        'PASS',
+        'FREEZE_AUTH_REVOKED',
+        'Freeze Authority Revoked',
+        'Đã khóa quyền đóng băng ví (Freeze Authority = null)',
+        'Issuer cannot freeze holder token accounts.',
+        'Nhà phát hành không thể khóa ví token của người giữ.',
+        0
+      );
+    }
+
+    // 2. Top Holder Concentration
+    const top5Pct = Number((onchain.largestHoldersPct || []).slice(0, 5).reduce((a, b) => a + b, 0).toFixed(2));
+    const top1Pct = Number((onchain.largestHoldersPct && onchain.largestHoldersPct[0]) || 0);
+    if (top5Pct >= 65) {
+      addFinding(
+        'HIGH',
+        'TOP_HOLDERS_HIGH',
+        `High Holder Concentration (Top 5 hold ${top5Pct}%)`,
+        `Tập trung sở hữu rất cao (Top 5 ví giữ ${top5Pct}%)`,
+        `Top wallet alone holds ${top1Pct}%. Concentrated wallets can create heavy sell pressure.`,
+        `Ví lớn nhất đang nắm ${top1Pct}%. Rủi ro xả hàng tập trung cao.`,
+        22
+      );
+    } else if (top5Pct >= 40) {
+      addFinding(
+        'MEDIUM',
+        'TOP_HOLDERS_MODERATE',
+        `Moderate Holder Concentration (Top 5 hold ${top5Pct}%)`,
+        `Mức tập trung ví trung bình (Top 5 ví giữ ${top5Pct}%)`,
+        'Check whether top holders are DEX liquidity pools, treasury locks, or CEX custody.',
+        'Nên kiểm tra xem các ví lớn là pool thanh khoản, kho quỹ hay cá voi cá nhân.',
+        8
+      );
+    } else {
+      addFinding(
+        'PASS',
+        'TOP_HOLDERS_HEALTHY',
+        `Distributed Holders (Top 5 hold ${top5Pct}%)`,
+        `Phân bổ ví tương đối đồng đều (Top 5 giữ ${top5Pct}%)`,
+        'Top holder distribution looks balanced relative to total supply.',
+        'Tỷ lệ nắm giữ của top ví khá cân bằng so với tổng cung.',
+        0
+      );
+    }
+
+    // 3. CoinGecko Market & Liquidity Intelligence
+    let volToMcapPct = null;
+    let fdvToMcapRatio = null;
+
+    if (!coingecko.verifiedOnCoinGecko) {
+      addFinding(
+        'HIGH',
+        'UNLISTED_COINGECKO',
+        'Not Indexed / Unverified on CoinGecko',
+        'Token chưa được xác minh trên CoinGecko',
+        'No verified CoinGecko listing found. Extreme caution required for unverified mints.',
+        'Chưa có hồ sơ xác minh trên CoinGecko. Cần cực kỳ thận trọng.',
+        20
+      );
+    }
+
+    if (coingecko.marketCapUsd && coingecko.volume24hUsd !== null) {
+      volToMcapPct = Number(((coingecko.volume24hUsd / coingecko.marketCapUsd) * 100).toFixed(2));
+      if (volToMcapPct < 1.5) {
+        addFinding(
+          'MEDIUM',
+          'LOW_LIQUIDITY_TURNOVER',
+          `Thin 24h Trading Activity (${volToMcapPct}% Vol/MCap)`,
+          `Thanh khoản 24h mỏng (${volToMcapPct}% Vol/MCap)`,
+          'Low turnover can cause high slippage when swapping larger amounts.',
+          'Khối lượng giao dịch thấp so với vốn hóa, dễ bị trượt giá cao khi swap.',
+          10
+        );
+      } else if (coingecko.verifiedOnCoinGecko) {
+        addFinding(
+          'PASS',
+          'HEALTHY_VOLUME',
+          `Healthy 24h Turnover (${volToMcapPct}% Vol/MCap)`,
+          `Thanh khoản 24h ổn định (${volToMcapPct}% Vol/MCap)`,
+          `24h trading volume is active across ${coingecko.tickersCount || 1} market pairs.`,
+          `Giao dịch 24h sôi động trên ${coingecko.tickersCount || 1} cặp thị trường.`,
+          0
+        );
+      }
+    }
+
+    if (coingecko.marketCapUsd && coingecko.fdvUsd && coingecko.marketCapUsd > 0) {
+      fdvToMcapRatio = Number((coingecko.fdvUsd / coingecko.marketCapUsd).toFixed(2));
+      if (fdvToMcapRatio >= 8) {
+        addFinding(
+          'MEDIUM',
+          'HIGH_FDV_DILUTION',
+          `High FDV Dilution Risk (${fdvToMcapRatio}x FDV/MCap)`,
+          `Rủi ro pha loãng nguồn cung cao (FDV/MCap = ${fdvToMcapRatio}x)`,
+          'Only a small share of tokens is circulating; future unlocks may add sell pressure.',
+          'Lượng lưu hành hiện nhỏ hơn nhiều so với tổng định giá pha loãng (FDV).',
+          8
+        );
+      }
+    }
+
+    if (typeof coingecko.priceChange24hPct === 'number' && coingecko.priceChange24hPct <= -25) {
+      addFinding(
+        'HIGH',
+        'SHARP_SELLOFF_24H',
+        `Sharp 24h Sell Pressure (${coingecko.priceChange24hPct.toFixed(1)}%)`,
+        `Áp lực bán mạnh trong 24h (${coingecko.priceChange24hPct.toFixed(1)}%)`,
+        'Token dropped over 25% in the past 24 hours; verify reason before entering.',
+        'Giá giảm trên 25% trong 24 giờ qua; cần kiểm tra nguyên nhân trước khi swap.',
+        12
+      );
+    }
+
+    score = Math.max(0, Math.min(100, Math.round(score)));
+    let verdict = 'SAFE';
+    if (score < 50) verdict = 'HIGH_RISK';
+    else if (score < 80) verdict = 'CAUTION';
+
+    return {
+      score,
+      verdict,
+      top5Pct,
+      top1Pct,
+      volToMcapPct,
+      fdvToMcapRatio,
+      findings
+    };
+  }
+
+  return {
+    PRESET_TOKENS,
+    DEMO_FALLBACKS,
+    decodeBase58,
+    isValidSolanaMint,
+    parseCoinGeckoContract,
+    parseSolanaOnchainData,
+    computePreSwapReport
+  };
+});

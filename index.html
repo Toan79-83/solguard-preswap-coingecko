@@ -1,0 +1,226 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolGuard Ã— CoinGecko â€” Solana Pre-Swap Safety &amp; Liquidity Check</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-logo">ðŸ›¡ï¸</span>
+        <div>
+          <strong>SolGuard Ã— CoinGecko</strong>
+          <small data-i18n="subtitle">Solana Pre-Swap Safety &amp; Liquidity Check</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a href="https://solana-digital-studio-vn.netlify.app" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" data-i18n="backStudio">â† Studio Hub</a>
+        <button id="langToggleBtn" class="btn btn-ghost btn-sm">VI / EN</button>
+        <button id="connectWalletBtn" class="btn btn-outline btn-sm" data-i18n="connectWallet">Connect Phantom</button>
+        <button id="settingsBtn" class="btn btn-ghost btn-sm" data-i18n="settingsBtn">API Settings</button>
+        <button id="payBtn" class="btn btn-primary btn-sm" data-i18n="tipBtn">Solana Pay / Tip</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-wrap">
+    <section class="hero-card">
+      <div class="hero-left">
+        <span class="badge-live" data-i18n="trackBadge">Long Tail Hackathon â€¢ Powered by CoinGecko API + Solana RPC</span>
+        <h1 data-i18n="heroTitle">Check Any Solana Token Before You Swap</h1>
+        <p class="hero-desc" data-i18n="heroDesc">
+          Paste a Solana SPL token mint address to inspect live on-chain Mint/Freeze authorities, Top-5 holder concentration, and CoinGecko market liquidity in plain language.
+        </p>
+
+        <form id="inspectForm" class="search-bar">
+          <input
+            id="mintInput"
+            type="text"
+            placeholder="Paste Solana token mint address (e.g. JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="submit" class="btn btn-primary" data-i18n="runCheck">Run Pre-Swap Check</button>
+        </form>
+
+        <div class="preset-row">
+          <span class="preset-label" data-i18n="quickTry">Quick try:</span>
+          <button type="button" class="chip" data-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">JUP</button>
+          <button type="button" class="chip" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
+          <button type="button" class="chip" data-mint="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC</button>
+          <button type="button" class="chip" data-mint="Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB">USDT</button>
+          <button type="button" class="chip" data-mint="4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R">RAY</button>
+          <button type="button" class="chip chip-danger" data-mint="SIMULATED_HIGH_RISK_DEMO" data-i18n="simDemo">High-Risk Demo</button>
+        </div>
+
+        <p id="statusLine" class="status-line"></p>
+      </div>
+
+      <div class="wallet-box">
+        <div class="wallet-box-head">
+          <strong data-i18n="walletPanelTitle">Connected Wallet Status</strong>
+          <span id="walletBadge" class="status-pill" data-i18n="notConnected">Not connected</span>
+        </div>
+        <p id="walletInfoText" class="wallet-sub" data-i18n="walletSub">
+          Connect Phantom/Solflare or inspect any mint directly without connecting.
+        </p>
+        <div class="cg-attribution">
+          <span>Market data powered by</span>
+          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API â†—</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="reportSection" class="report-grid" hidden>
+      <!-- Score & Verdict -->
+      <article class="panel score-panel">
+        <div class="score-ring-wrap">
+          <svg id="scoreGaugeSvg" viewBox="0 0 120 120" class="score-svg" aria-hidden="true">
+            <circle cx="60" cy="60" r="50" class="gauge-bg"></circle>
+            <circle id="gaugeArc" cx="60" cy="60" r="50" class="gauge-arc"></circle>
+          </svg>
+          <div class="score-num">
+            <strong id="scoreValue">0</strong>
+            <span>/ 100</span>
+          </div>
+        </div>
+        <div class="verdict-info">
+          <div class="token-heading">
+            <span id="tokenTitle">Token</span>
+            <span id="dataSourceBadge" class="source-pill">LIVE</span>
+          </div>
+          <div id="verdictBadge" class="verdict-pill">SAFE</div>
+          <p id="mintDisplay" class="mint-code"></p>
+        </div>
+      </article>
+
+      <!-- 6 Key Metrics -->
+      <article class="panel metrics-panel">
+        <h2 data-i18n="metricsHeading">Market &amp; On-Chain Snapshot</h2>
+        <div class="metrics-grid">
+          <div class="metric-item">
+            <small data-i18n="mPrice">Price (USD) / 24h</small>
+            <strong id="mPriceVal">â€”</strong>
+          </div>
+          <div class="metric-item">
+            <small data-i18n="mMcap">Market Cap / FDV</small>
+            <strong id="mMcapVal">â€”</strong>
+          </div>
+          <div class="metric-item">
+            <small data-i18n="mVol">24h Volume / Turnover</small>
+            <strong id="mVolVal">â€”</strong>
+          </div>
+          <div class="metric-item">
+            <small data-i18n="mMintAuth">Mint Authority (On-Chain)</small>
+            <strong id="mMintAuthVal">â€”</strong>
+          </div>
+          <div class="metric-item">
+            <small data-i18n="mFreezeAuth">Freeze Authority (On-Chain)</small>
+            <strong id="mFreezeAuthVal">â€”</strong>
+          </div>
+          <div class="metric-item">
+            <small data-i18n="mTop5">Top-5 Holder Concentration</small>
+            <strong id="mTop5Val">â€”</strong>
+          </div>
+        </div>
+      </article>
+
+      <!-- Plain-Language Findings -->
+      <article class="panel findings-panel">
+        <h2 data-i18n="findingsHeading">Plain-Language Pre-Swap Risk Checklist</h2>
+        <ul id="findingsList" class="findings-list"></ul>
+      </article>
+
+      <!-- Top Holders SVG Bar Chart -->
+      <article class="panel holders-panel">
+        <h2 data-i18n="holdersHeading">Top Holder Distribution (% of Supply)</h2>
+        <div id="holdersChart" class="holders-chart"></div>
+      </article>
+    </section>
+
+    <!-- Live CoinGecko Solana Ecosystem Feed -->
+    <section class="panel market-panel">
+      <div class="market-head">
+        <div>
+          <h2 data-i18n="marketHeading">Live Solana Ecosystem Market Feed (CoinGecko)</h2>
+          <p class="market-sub" data-i18n="marketSub">Click any token below to inspect its live market liquidity &amp; Solana on-chain authorities.</p>
+        </div>
+        <button id="refreshMarketsBtn" class="btn btn-outline btn-sm" data-i18n="refreshBtn">Refresh Live Feed</button>
+      </div>
+      <div class="table-wrap">
+        <table class="market-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th data-i18n="thToken">Token</th>
+              <th data-i18n="thPrice">Price</th>
+              <th data-i18n="thChange">24h</th>
+              <th data-i18n="thMcap">Market Cap</th>
+              <th data-i18n="thVol">24h Volume</th>
+              <th data-i18n="thAction">Action</th>
+            </tr>
+          </thead>
+          <tbody id="marketsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <p>
+      SolGuard Ã— CoinGecko â€¢ <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a> â€¢
+      Solana Pay Recipient: <code>B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy</code>
+    </p>
+  </footer>
+
+  <!-- API Settings Modal -->
+  <div id="settingsModal" class="modal" hidden aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal="settingsModal"></div>
+    <div class="modal-dialog">
+      <button class="modal-close" data-close-modal="settingsModal">âœ•</button>
+      <h2 data-i18n="settingsTitle">API &amp; RPC Configuration</h2>
+      <p class="modal-sub" data-i18n="settingsDesc">Keys stay strictly in your browser localStorage. Leave blank to use public endpoints.</p>
+      <div class="form-stack">
+        <label>
+          <span data-i18n="cgKeyLabel">CoinGecko Demo API Key (optional)</span>
+          <input id="cgKeyInput" type="password" placeholder="CG-..." />
+        </label>
+        <label>
+          <span data-i18n="rpcUrlLabel">Solana Mainnet RPC URL</span>
+          <input id="rpcUrlInput" type="url" value="https://api.mainnet-beta.solana.com" />
+        </label>
+        <button id="saveSettingsBtn" class="btn btn-primary" data-i18n="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Solana Pay Tip Modal -->
+  <div id="payModal" class="modal" hidden aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal="payModal"></div>
+    <div class="modal-dialog">
+      <button class="modal-close" data-close-modal="payModal">âœ•</button>
+      <h2>Solana Pay â€” Support SolGuard Ã— CoinGecko</h2>
+      <p class="modal-sub">Scan with Phantom / Solflare or copy the Solana address below (SOL or USDT SPL).</p>
+      <div class="pay-box">
+        <div id="payQrFrame" class="qr-box"></div>
+        <div class="pay-meta">
+          <code id="payAddressText">B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy</code>
+          <div class="pay-btns">
+            <button id="copyAddrBtn" class="btn btn-outline btn-sm">Copy Address</button>
+            <a id="openSolanaPayLink" href="#" class="btn btn-primary btn-sm">Open Solana Wallet</a>
+          </div>
+          <a href="https://solscan.io/account/B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy" target="_blank" rel="noopener" class="solscan-link">Verify on Solscan â†—</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./qr.js"></script>
+  <script src="./analyzer.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
+
