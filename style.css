@@ -241,6 +241,17 @@ code {
 .pay-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .solscan-link { color: var(--green); font-size: 0.85rem; text-decoration: none; }
 
+.blink-share-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sim-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.sim-card { background: var(--elev); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.sim-card small { display: block; color: var(--muted); font-size: 0.78rem; }
+.sim-card strong { display: block; font-size: 1.15rem; margin: 4px 0; }
+.sim-card.sim-LOW strong { color: var(--green); }
+.sim-card.sim-MODERATE strong { color: #f59e0b; }
+.sim-card.sim-HIGH strong { color: #fb7185; }
+.pool-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pool-pill { background: rgba(148,163,184,0.1); border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; font-size: 0.8rem; color: var(--text); }
+
 @media (max-width: 900px) {
-  .hero-card, .report-grid, .metrics-grid, .pay-box { grid-template-columns: 1fr; }
+  .hero-card, .report-grid, .metrics-grid, .pay-box, .sim-grid { grid-template-columns: 1fr; }
 }

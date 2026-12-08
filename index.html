@@ -1,23 +1,23 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SolGuard Ã— CoinGecko â€” Solana Pre-Swap Safety &amp; Liquidity Check</title>
+  <title>SolGuard × CoinGecko — Solana Pre-Swap Safety &amp; Liquidity Check</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
-        <span class="brand-logo">ðŸ›¡ï¸</span>
+        <span class="brand-logo">🛡️</span>
         <div>
-          <strong>SolGuard Ã— CoinGecko</strong>
+          <strong>SolGuard × CoinGecko</strong>
           <small data-i18n="subtitle">Solana Pre-Swap Safety &amp; Liquidity Check</small>
         </div>
       </div>
       <div class="top-actions">
-        <a href="https://solana-digital-studio-vn.netlify.app" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" data-i18n="backStudio">â† Studio Hub</a>
+        <a href="https://solana-digital-studio-vn.netlify.app/" class="btn btn-ghost btn-sm" data-i18n="backStudio">← Studio Hub</a>
         <button id="langToggleBtn" class="btn btn-ghost btn-sm">VI / EN</button>
         <button id="connectWalletBtn" class="btn btn-outline btn-sm" data-i18n="connectWallet">Connect Phantom</button>
         <button id="settingsBtn" class="btn btn-ghost btn-sm" data-i18n="settingsBtn">API Settings</button>
@@ -29,7 +29,7 @@
   <main class="container main-wrap">
     <section class="hero-card">
       <div class="hero-left">
-        <span class="badge-live" data-i18n="trackBadge">Long Tail Hackathon â€¢ Powered by CoinGecko API + Solana RPC</span>
+        <span class="badge-live" data-i18n="trackBadge">Long Tail Hackathon • Powered by CoinGecko API + Solana RPC</span>
         <h1 data-i18n="heroTitle">Check Any Solana Token Before You Swap</h1>
         <p class="hero-desc" data-i18n="heroDesc">
           Paste a Solana SPL token mint address to inspect live on-chain Mint/Freeze authorities, Top-5 holder concentration, and CoinGecko market liquidity in plain language.
@@ -69,7 +69,7 @@
         </p>
         <div class="cg-attribution">
           <span>Market data powered by</span>
-          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API â†—</a>
+          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API ↗</a>
         </div>
       </div>
     </section>
@@ -94,6 +94,10 @@
           </div>
           <div id="verdictBadge" class="verdict-pill">SAFE</div>
           <p id="mintDisplay" class="mint-code"></p>
+          <div class="blink-share-row">
+            <a id="openBlinkBtn" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm" data-i18n="openBlinkBtn">Run as Solana Blink ↗</a>
+            <button id="copyBlinkBtn" type="button" class="btn btn-ghost btn-sm" data-i18n="copyBlinkBtn">Copy Blink URL</button>
+          </div>
         </div>
       </article>
 
@@ -103,27 +107,27 @@
         <div class="metrics-grid">
           <div class="metric-item">
             <small data-i18n="mPrice">Price (USD) / 24h</small>
-            <strong id="mPriceVal">â€”</strong>
+            <strong id="mPriceVal">—</strong>
           </div>
           <div class="metric-item">
             <small data-i18n="mMcap">Market Cap / FDV</small>
-            <strong id="mMcapVal">â€”</strong>
+            <strong id="mMcapVal">—</strong>
           </div>
           <div class="metric-item">
             <small data-i18n="mVol">24h Volume / Turnover</small>
-            <strong id="mVolVal">â€”</strong>
+            <strong id="mVolVal">—</strong>
           </div>
           <div class="metric-item">
             <small data-i18n="mMintAuth">Mint Authority (On-Chain)</small>
-            <strong id="mMintAuthVal">â€”</strong>
+            <strong id="mMintAuthVal">—</strong>
           </div>
           <div class="metric-item">
             <small data-i18n="mFreezeAuth">Freeze Authority (On-Chain)</small>
-            <strong id="mFreezeAuthVal">â€”</strong>
+            <strong id="mFreezeAuthVal">—</strong>
           </div>
           <div class="metric-item">
             <small data-i18n="mTop5">Top-5 Holder Concentration</small>
-            <strong id="mTop5Val">â€”</strong>
+            <strong id="mTop5Val">—</strong>
           </div>
         </div>
       </article>
@@ -138,6 +142,18 @@
       <article class="panel holders-panel">
         <h2 data-i18n="holdersHeading">Top Holder Distribution (% of Supply)</h2>
         <div id="holdersChart" class="holders-chart"></div>
+      </article>
+
+      <!-- Live DEX Pool Liquidity & Swap Impact Simulator -->
+      <article class="panel dex-panel" style="grid-column: 1 / -1;">
+        <div class="market-head">
+          <div>
+            <h2 data-i18n="dexSimHeading">Live DEX Pool Depth &amp; Beginner Swap Impact Simulator</h2>
+            <p id="dexPoolSummary" class="market-sub">CoinGecko Onchain / GeckoTerminal pool reserve check</p>
+          </div>
+        </div>
+        <div id="slippageSimGrid" class="sim-grid"></div>
+        <div id="dexPoolsList" class="pool-pills"></div>
       </article>
     </section>
 
@@ -171,7 +187,7 @@
 
   <footer class="footer container">
     <p>
-      SolGuard Ã— CoinGecko â€¢ <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a> â€¢
+      SolGuard × CoinGecko • <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Powered by CoinGecko API</a> •
       Solana Pay Recipient: <code>B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy</code>
     </p>
   </footer>
@@ -180,7 +196,7 @@
   <div id="settingsModal" class="modal" hidden aria-hidden="true">
     <div class="modal-backdrop" data-close-modal="settingsModal"></div>
     <div class="modal-dialog">
-      <button class="modal-close" data-close-modal="settingsModal">âœ•</button>
+      <button class="modal-close" data-close-modal="settingsModal">✕</button>
       <h2 data-i18n="settingsTitle">API &amp; RPC Configuration</h2>
       <p class="modal-sub" data-i18n="settingsDesc">Keys stay strictly in your browser localStorage. Leave blank to use public endpoints.</p>
       <div class="form-stack">
@@ -201,8 +217,8 @@
   <div id="payModal" class="modal" hidden aria-hidden="true">
     <div class="modal-backdrop" data-close-modal="payModal"></div>
     <div class="modal-dialog">
-      <button class="modal-close" data-close-modal="payModal">âœ•</button>
-      <h2>Solana Pay â€” Support SolGuard Ã— CoinGecko</h2>
+      <button class="modal-close" data-close-modal="payModal">✕</button>
+      <h2>Solana Pay — Support SolGuard × CoinGecko</h2>
       <p class="modal-sub">Scan with Phantom / Solflare or copy the Solana address below (SOL or USDT SPL).</p>
       <div class="pay-box">
         <div id="payQrFrame" class="qr-box"></div>
@@ -212,7 +228,7 @@
             <button id="copyAddrBtn" class="btn btn-outline btn-sm">Copy Address</button>
             <a id="openSolanaPayLink" href="#" class="btn btn-primary btn-sm">Open Solana Wallet</a>
           </div>
-          <a href="https://solscan.io/account/B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy" target="_blank" rel="noopener" class="solscan-link">Verify on Solscan â†—</a>
+          <a href="https://solscan.io/account/B3mwfJubaDurM3TPLo2kdg2NVjLNzgwZNtoxjhtAPkcy" target="_blank" rel="noopener" class="solscan-link">Verify on Solscan ↗</a>
         </div>
       </div>
     </div>
@@ -223,4 +239,3 @@
   <script src="./app.js"></script>
 </body>
 </html>
-

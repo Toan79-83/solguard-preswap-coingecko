@@ -75,7 +75,16 @@
         mintAuthority: '2wmVCSfPxGPjrnMMn7rchp4uaeoTqN39mXFC2zhPdri9',
         freezeAuthority: '3sNwi53kTNabc6n2v2F2B2K7f5xY5y9sP3Z8t4z9p1xA',
         isInitialized: true,
-        largestHoldersPct: [14.2, 6.8, 4.9, 3.7, 3.1]
+        largestHoldersPct: [14.2, 6.8, 4.9, 3.7, 3.1],
+        extensions: []
+      },
+      dexPools: {
+        totalReserveUsd: 84000000,
+        totalDexVol24hUsd: 210000000,
+        pools: [
+          { name: 'SOL / USDC', dex: 'orca', reserveUsd: 46000000, volume24hUsd: 120000000 },
+          { name: 'USDC / USDT', dex: 'raydium', reserveUsd: 38000000, volume24hUsd: 90000000 }
+        ]
       }
     },
     'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN': {
@@ -101,7 +110,16 @@
         mintAuthority: null,
         freezeAuthority: null,
         isInitialized: true,
-        largestHoldersPct: [18.5, 10.2, 6.4, 4.8, 3.9]
+        largestHoldersPct: [18.5, 10.2, 6.4, 4.8, 3.9],
+        extensions: []
+      },
+      dexPools: {
+        totalReserveUsd: 14500000,
+        totalDexVol24hUsd: 42000000,
+        pools: [
+          { name: 'JUP / SOL', dex: 'meteora', reserveUsd: 8900000, volume24hUsd: 27000000 },
+          { name: 'JUP / USDC', dex: 'raydium', reserveUsd: 5600000, volume24hUsd: 15000000 }
+        ]
       }
     },
     'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263': {
@@ -127,7 +145,16 @@
         mintAuthority: null,
         freezeAuthority: null,
         isInitialized: true,
-        largestHoldersPct: [7.4, 5.1, 4.3, 3.6, 2.9]
+        largestHoldersPct: [7.4, 5.1, 4.3, 3.6, 2.9],
+        extensions: []
+      },
+      dexPools: {
+        totalReserveUsd: 19200000,
+        totalDexVol24hUsd: 58000000,
+        pools: [
+          { name: 'BONK / SOL', dex: 'raydium', reserveUsd: 12400000, volume24hUsd: 39000000 },
+          { name: 'BONK / USDC', dex: 'orca', reserveUsd: 6800000, volume24hUsd: 19000000 }
+        ]
       }
     },
     'SIMULATED_HIGH_RISK_DEMO': {
@@ -153,7 +180,18 @@
         mintAuthority: 'FakeCreatorMintAuth1111111111111111111111111',
         freezeAuthority: 'FakeCreatorFreezeAuth11111111111111111111111',
         isInitialized: true,
-        largestHoldersPct: [41.0, 19.5, 11.2, 7.8, 4.5]
+        largestHoldersPct: [41.0, 19.5, 11.2, 7.8, 4.5],
+        extensions: [
+          { extension: 'permanentDelegate', state: { delegate: 'FakeDrainer111111111111111111111111111' } },
+          { extension: 'transferFeeConfig', state: { newerTransferFee: { transferFeeBasisPoints: 600 } } }
+        ]
+      },
+      dexPools: {
+        totalReserveUsd: 4200,
+        totalDexVol24hUsd: 3400,
+        pools: [
+          { name: 'RUGX / SOL', dex: 'raydium', reserveUsd: 4200, volume24hUsd: 3400 }
+        ]
       }
     }
   };
@@ -229,6 +267,104 @@
     };
   }
 
+  function parseToken2022Extensions(rawExtensions) {
+    if (!Array.isArray(rawExtensions)) return [];
+    const parsed = [];
+    for (const ext of rawExtensions) {
+      if (!ext || typeof ext !== 'object') continue;
+      const name = String(ext.extension || '');
+      const st = ext.state || {};
+      if (name === 'permanentDelegate' && st.delegate) {
+        parsed.push({
+          extension: 'permanentDelegate',
+          severity: 'CRITICAL',
+          penalty: 25,
+          titleEn: 'Token-2022 Permanent Delegate ACTIVE',
+          titleVi: 'Tiện ích Token-2022 Permanent Delegate đang BẬT',
+          detailEn: `Delegate ${st.delegate.slice(0, 6)}...${st.delegate.slice(-4)} can drain or burn tokens directly from holder wallets.`,
+          detailVi: `Địa chỉ ${st.delegate.slice(0, 6)}...${st.delegate.slice(-4)} có thể tự ý rút hoặc đốt token trong ví người nắm giữ.`
+        });
+      } else if (name === 'transferFeeConfig') {
+        const bps = Number(
+          (st.newerTransferFee && st.newerTransferFee.transferFeeBasisPoints) ??
+          (st.olderTransferFee && st.olderTransferFee.transferFeeBasisPoints) ?? 0
+        );
+        const pct = Number((bps / 100).toFixed(2));
+        parsed.push({
+          extension: 'transferFeeConfig',
+          severity: bps >= 500 ? 'HIGH' : 'MEDIUM',
+          penalty: bps >= 500 ? 15 : 5,
+          bps,
+          titleEn: `Token-2022 Transfer Tax (${pct}%)`,
+          titleVi: `Thuế chuyển / bán ẩn Token-2022 (${pct}%)`,
+          detailEn: `Every transfer or swap charges ${pct}% (${bps} bps) built into the Token-2022 program.`,
+          detailVi: `Mỗi lệnh chuyển hoặc bán bị khấu trừ ${pct}% (${bps} bps) trực tiếp bởi hợp đồng Token-2022.`
+        });
+      } else if (name === 'nonTransferable') {
+        parsed.push({
+          extension: 'nonTransferable',
+          severity: 'HIGH',
+          penalty: 20,
+          titleEn: 'Non-Transferable (Soulbound) Token',
+          titleVi: 'Token bị khóa chuyển nhượng (Soulbound)',
+          detailEn: 'Holders cannot send or sell this token after receiving it.',
+          detailVi: 'Ví nhận không thể chuyển hoặc bán token này.'
+        });
+      } else if (name === 'defaultAccountState' && String(st.accountState || '').toLowerCase() === 'frozen') {
+        parsed.push({
+          extension: 'defaultAccountState',
+          severity: 'CRITICAL',
+          penalty: 25,
+          titleEn: 'New Holder Accounts Default to FROZEN',
+          titleVi: 'Ví mới nhận token mặc định bị ĐÓNG BĂNG',
+          detailEn: 'Token-2022 defaultAccountState is frozen; recipients cannot move tokens without thaw.',
+          detailVi: 'Cấu hình mặc định khóa tài khoản nhận ngay khi nhận token.'
+        });
+      } else if (name === 'mintCloseAuthority' && st.closeAuthority) {
+        parsed.push({
+          extension: 'mintCloseAuthority',
+          severity: 'MEDIUM',
+          penalty: 6,
+          titleEn: 'Token-2022 Mint Close Authority Set',
+          titleVi: 'Token-2022 có quyền đóng Mint Account',
+          detailEn: `Close authority ${st.closeAuthority.slice(0, 6)}... can reclaim mint rent when supply hits 0.`,
+          detailVi: `Địa chỉ ${st.closeAuthority.slice(0, 6)}... có quyền đóng tài khoản mint khi tổng cung về 0.`
+        });
+      }
+    }
+    return parsed;
+  }
+
+  function parseGeckoTerminalPools(raw) {
+    const list = Array.isArray(raw && raw.data) ? raw.data : [];
+    const pools = list.slice(0, 5).map((item) => {
+      const a = (item && item.attributes) || {};
+      const dexId = (item && item.relationships && item.relationships.dex && item.relationships.dex.data && item.relationships.dex.data.id) || 'solana-dex';
+      return {
+        name: a.name || 'Solana Pool',
+        dex: dexId,
+        reserveUsd: Number(a.reserve_in_usd || 0),
+        volume24hUsd: Number((a.volume_usd && a.volume_usd.h24) || 0)
+      };
+    });
+    const totalReserveUsd = Number(pools.reduce((s, p) => s + p.reserveUsd, 0).toFixed(2));
+    const totalDexVol24hUsd = Number(pools.reduce((s, p) => s + p.volume24hUsd, 0).toFixed(2));
+    return { totalReserveUsd, totalDexVol24hUsd, pools };
+  }
+
+  function estimateSwapImpact(poolReserveUsd, tradeSizesUsd = [100, 1000, 10000]) {
+    const reserve = Number(poolReserveUsd || 0);
+    return tradeSizesUsd.map((tradeUsd) => {
+      if (reserve <= 0) {
+        return { tradeUsd, impactPct: null, band: 'UNKNOWN' };
+      }
+      const quoteReserve = reserve / 2;
+      const impactPct = Number(((tradeUsd / (quoteReserve + tradeUsd)) * 100).toFixed(2));
+      const band = impactPct >= 5 ? 'HIGH' : (impactPct >= 1 ? 'MODERATE' : 'LOW');
+      return { tradeUsd, impactPct, band };
+    });
+  }
+
   function parseSolanaOnchainData(mintAddress, accountInfoResult, largestAccountsResult) {
     const val = accountInfoResult && accountInfoResult.value;
     if (!val || !val.data || !val.data.parsed || val.data.parsed.type !== 'mint') {
@@ -263,11 +399,12 @@
       mintAuthority: info.mintAuthority || null,
       freezeAuthority: info.freezeAuthority || null,
       isInitialized: Boolean(info.isInitialized),
-      largestHoldersPct
+      largestHoldersPct,
+      extensions: Array.isArray(info.extensions) ? info.extensions : []
     };
   }
 
-  function computePreSwapReport(onchain, coingecko) {
+  function computePreSwapReport(onchain, coingecko, dexPools = null) {
     let score = 100;
     const findings = [];
 
@@ -424,6 +561,50 @@
       );
     }
 
+    // 4. Token-2022 Extensions Audit
+    const tokenExtensions = parseToken2022Extensions(onchain.extensions);
+    for (const ext of tokenExtensions) {
+      addFinding(
+        ext.severity,
+        `EXT_${ext.extension.toUpperCase()}`,
+        ext.titleEn,
+        ext.titleVi,
+        ext.detailEn,
+        ext.detailVi,
+        ext.penalty
+      );
+    }
+
+    // 5. CoinGecko Onchain DEX Pool Liquidity & Slippage
+    const effectivePools = dexPools && typeof dexPools.totalReserveUsd === 'number'
+      ? dexPools
+      : { totalReserveUsd: 0, totalDexVol24hUsd: 0, pools: [] };
+    const slippageSim = estimateSwapImpact(effectivePools.totalReserveUsd);
+    if (dexPools && effectivePools.pools && effectivePools.pools.length > 0) {
+      const lpUsd = Math.round(effectivePools.totalReserveUsd).toLocaleString('en-US');
+      if (effectivePools.totalReserveUsd < 25000) {
+        addFinding(
+          'HIGH',
+          'SHALLOW_DEX_LIQUIDITY',
+          `Shallow DEX Pool Liquidity ($${lpUsd})`,
+          `Bể thanh khoản DEX rất mỏng ($${lpUsd})`,
+          'Swapping $1,000+ can suffer severe price impact and sandwich slippage.',
+          'Swap $1,000 trở lên có thể bị trượt giá rất nặng trên bể DEX.',
+          16
+        );
+      } else {
+        addFinding(
+          'PASS',
+          'DEEP_DEX_LIQUIDITY',
+          `Deep Onchain DEX Pools ($${lpUsd} Reserve)`,
+          `Thanh khoản bể DEX dồi dào ($${lpUsd})`,
+          `Active liquidity observed across ${effectivePools.pools.length} Solana DEX pool(s).`,
+          `Ghi nhận thanh khoản thực tế trên ${effectivePools.pools.length} bể DEX Solana.`,
+          0
+        );
+      }
+    }
+
     score = Math.max(0, Math.min(100, Math.round(score)));
     let verdict = 'SAFE';
     if (score < 50) verdict = 'HIGH_RISK';
@@ -436,6 +617,9 @@
       top1Pct,
       volToMcapPct,
       fdvToMcapRatio,
+      tokenExtensions,
+      dexPools: effectivePools,
+      slippageSim,
       findings
     };
   }
@@ -446,6 +630,9 @@
     decodeBase58,
     isValidSolanaMint,
     parseCoinGeckoContract,
+    parseToken2022Extensions,
+    parseGeckoTerminalPools,
+    estimateSwapImpact,
     parseSolanaOnchainData,
     computePreSwapReport
   };

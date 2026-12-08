@@ -30,6 +30,9 @@
       mTop5: 'Top-5 Holder Concentration',
       findingsHeading: 'Plain-Language Pre-Swap Risk Checklist',
       holdersHeading: 'Top Holder Distribution (% of Supply)',
+      dexSimHeading: 'Live DEX Pool Depth & Beginner Swap Impact Simulator',
+      openBlinkBtn: 'Run as Solana Blink ↗',
+      copyBlinkBtn: 'Copy Blink URL',
       marketHeading: 'Live Solana Ecosystem Market Feed (CoinGecko)',
       marketSub: 'Click any token below to inspect its live market liquidity & Solana on-chain authorities.',
       refreshBtn: 'Refresh Live Feed',
@@ -64,6 +67,9 @@
       mTop5: 'Tập trung Top 5 ví giữ',
       findingsHeading: 'Danh sách Đánh giá Rủi ro Trước khi Swap',
       holdersHeading: 'Phân bổ Top Ví Nắm giữ (% Tổng cung)',
+      dexSimHeading: 'Độ sâu Bể DEX & Dự báo Trượt giá cho Người mới',
+      openBlinkBtn: 'Mở dạng Solana Blink ↗',
+      copyBlinkBtn: 'Chép Link Blink',
       marketHeading: 'Thị trường Hệ sinh thái Solana (CoinGecko Live)',
       marketSub: 'Bấm vào bất kỳ token nào bên dưới để kiểm tra thanh khoản và quyền on-chain.',
       refreshBtn: 'Làm mới dữ liệu',
@@ -93,7 +99,7 @@
       if (dict[k]) el.textContent = dict[k];
     });
     if (lastRendered) {
-      renderReport(lastRendered.onchain, lastRendered.coingecko, lastRendered.sourceMode);
+      renderReport(lastRendered.onchain, lastRendered.coingecko, lastRendered.sourceMode, lastRendered.dexPools);
     }
   }
 
@@ -130,10 +136,23 @@
     return SG.parseCoinGeckoContract(data);
   }
 
+  async function fetchDexPoolsLive(mint) {
+    const url = `https://api.geckoterminal.com/api/v2/networks/solana/tokens/${encodeURIComponent(mint)}/pools?page=1`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`GeckoTerminal HTTP ${res.status}`);
+    const raw = await res.json();
+    return SG.parseGeckoTerminalPools(raw);
+  }
+
   async function fetchLiveReport(mint) {
     if (mint === 'SIMULATED_HIGH_RISK_DEMO') {
       const sim = SG.DEMO_FALLBACKS.SIMULATED_HIGH_RISK_DEMO;
-      return { onchain: sim.onchain, coingecko: sim.coingecko, sourceMode: 'DEMO SIMULATION' };
+      return {
+        onchain: sim.onchain,
+        coingecko: sim.coingecko,
+        dexPools: sim.dexPools,
+        sourceMode: 'DEMO SIMULATION'
+      };
     }
     if (!SG.isValidSolanaMint(mint)) {
       throw new Error(lang === 'vi'
@@ -144,6 +163,7 @@
     const { cgKey, rpcUrl } = getSettings();
     let onchain = null;
     let coingecko = null;
+    let dexPools = null;
     let usedFallback = false;
 
     try {
@@ -152,7 +172,6 @@
       try {
         largestRes = await rpcCall(rpcUrl, 'getTokenLargestAccounts', [mint, { commitment: 'confirmed' }]);
       } catch (largestErr) {
-        // Some CORS-enabled public RPCs block getTokenLargestAccounts; reuse fallback distribution if known
         if (SG.DEMO_FALLBACKS[mint] && SG.DEMO_FALLBACKS[mint].onchain) {
           const fbPct = SG.DEMO_FALLBACKS[mint].onchain.largestHoldersPct || [];
           const supplyRaw = Number(accRes && accRes.value && accRes.value.data && accRes.value.data.parsed && accRes.value.data.parsed.info && accRes.value.data.parsed.info.supply || 0);
@@ -182,10 +201,22 @@
       }
     }
 
+    try {
+      dexPools = await fetchDexPoolsLive(mint);
+    } catch (err) {
+      if (SG.DEMO_FALLBACKS[mint] && SG.DEMO_FALLBACKS[mint].dexPools) {
+        dexPools = SG.DEMO_FALLBACKS[mint].dexPools;
+        usedFallback = true;
+      } else {
+        dexPools = { totalReserveUsd: 0, totalDexVol24hUsd: 0, pools: [] };
+      }
+    }
+
     return {
       onchain,
       coingecko,
-      sourceMode: usedFallback ? 'SNAPSHOT FALLBACK' : 'LIVE API + RPC'
+      dexPools,
+      sourceMode: usedFallback ? 'SNAPSHOT FALLBACK' : 'LIVE API + RPC + DEX'
     };
   }
 
@@ -252,10 +283,60 @@
     wrap.appendChild(svg);
   }
 
-  function renderReport(onchain, coingecko, sourceMode) {
-    lastRendered = { onchain, coingecko, sourceMode };
-    const report = SG.computePreSwapReport(onchain, coingecko);
+  function renderDexAndSlippage(report) {
+    const summaryEl = document.getElementById('dexPoolSummary');
+    const gridEl = document.getElementById('slippageSimGrid');
+    const poolsEl = document.getElementById('dexPoolsList');
+    if (!summaryEl || !gridEl || !poolsEl) return;
+
+    const lpUsd = report.dexPools && report.dexPools.totalReserveUsd ? report.dexPools.totalReserveUsd : 0;
+    const poolCount = report.dexPools && Array.isArray(report.dexPools.pools) ? report.dexPools.pools.length : 0;
+    summaryEl.textContent = lang === 'vi'
+      ? `Tổng thanh khoản ${poolCount} bể DEX: ${fmtUsd(lpUsd)} (dữ liệu CoinGecko Onchain / GeckoTerminal)`
+      : `Combined Reserve across ${poolCount} Solana DEX Pool(s): ${fmtUsd(lpUsd)} (CoinGecko Onchain)`;
+
+    gridEl.textContent = '';
+    (report.slippageSim || []).forEach((sim) => {
+      const card = document.createElement('div');
+      card.className = `sim-card sim-${sim.band}`;
+      const lbl = document.createElement('small');
+      lbl.textContent = lang === 'vi' ? `Thử mua $${sim.tradeUsd.toLocaleString('en-US')}` : `If you swap $${sim.tradeUsd.toLocaleString('en-US')}`;
+      const val = document.createElement('strong');
+      val.textContent = sim.impactPct === null ? 'N/A' : `~${sim.impactPct}% impact`;
+      const hint = document.createElement('small');
+      hint.textContent = sim.band === 'HIGH'
+        ? (lang === 'vi' ? 'Trượt giá cao — cẩn thận!' : 'High slippage risk')
+        : (sim.band === 'MODERATE' ? (lang === 'vi' ? 'Trượt giá vừa phải' : 'Moderate slippage') : (lang === 'vi' ? 'Thanh khoản mượt' : 'Smooth execution'));
+      card.append(lbl, val, hint);
+      gridEl.appendChild(card);
+    });
+
+    poolsEl.textContent = '';
+    ((report.dexPools && report.dexPools.pools) || []).forEach((p) => {
+      const pill = document.createElement('span');
+      pill.className = 'pool-pill';
+      pill.textContent = `${String(p.dex || 'DEX').toUpperCase()} • ${p.name} • LP ${fmtUsd(p.reserveUsd)}`;
+      poolsEl.appendChild(pill);
+    });
+  }
+
+  function renderReport(onchain, coingecko, sourceMode, dexPools = null) {
+    lastRendered = { onchain, coingecko, sourceMode, dexPools };
+    const report = SG.computePreSwapReport(onchain, coingecko, dexPools);
     document.getElementById('reportSection').hidden = false;
+
+    const blinkTarget = `https://solana-digital-studio-vn.netlify.app/.netlify/functions/solana-blink?mint=${encodeURIComponent(onchain.mint)}`;
+    const openBlinkEl = document.getElementById('openBlinkBtn');
+    if (openBlinkEl) {
+      openBlinkEl.href = `https://dial.to/?action=${encodeURIComponent(`solana-action:${blinkTarget}`)}`;
+    }
+    const copyBlinkEl = document.getElementById('copyBlinkBtn');
+    if (copyBlinkEl) {
+      copyBlinkEl.onclick = () => {
+        if (navigator.clipboard) navigator.clipboard.writeText(blinkTarget);
+        copyBlinkEl.textContent = lang === 'vi' ? 'Đã chép Link Blink!' : 'Copied Blink URL!';
+      };
+    }
 
     const circ = 2 * Math.PI * 50;
     const arc = document.getElementById('gaugeArc');
@@ -307,6 +388,7 @@
     });
 
     renderHoldersSvg(onchain.largestHoldersPct);
+    renderDexAndSlippage(report);
   }
 
   async function runInspection(mint) {
@@ -314,7 +396,7 @@
     statusEl.textContent = lang === 'vi' ? 'Đang lấy dữ liệu CoinGecko & Solana RPC...' : 'Fetching live CoinGecko market data & Solana on-chain state...';
     try {
       const res = await fetchLiveReport(mint.trim());
-      renderReport(res.onchain, res.coingecko, res.sourceMode);
+      renderReport(res.onchain, res.coingecko, res.sourceMode, res.dexPools);
       statusEl.textContent = lang === 'vi'
         ? `Hoàn tất kiểm tra (${res.sourceMode}).`
         : `Inspection completed (${res.sourceMode}).`;

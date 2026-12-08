@@ -90,9 +90,9 @@ function runTests() {
     assert.equal(report.fdvToMcapRatio, 7.42);
   });
 
-  test('computePreSwapReport flags active mint/freeze, high concentration & selloff as HIGH_RISK', () => {
+  test('computePreSwapReport flags active mint/freeze, Token-2022 extensions, shallow DEX LP & selloff as HIGH_RISK', () => {
     const risky = SG.DEMO_FALLBACKS['SIMULATED_HIGH_RISK_DEMO'];
-    const report = SG.computePreSwapReport(risky.onchain, risky.coingecko);
+    const report = SG.computePreSwapReport(risky.onchain, risky.coingecko, risky.dexPools);
     assert.equal(report.verdict, 'HIGH_RISK');
     assert.ok(report.score < 50);
     const codes = new Set(report.findings.map((f) => f.code));
@@ -101,6 +101,26 @@ function runTests() {
     assert.ok(codes.has('TOP_HOLDERS_HIGH'));
     assert.ok(codes.has('UNLISTED_COINGECKO'));
     assert.ok(codes.has('SHARP_SELLOFF_24H'));
+    assert.ok(codes.has('EXT_PERMANENTDELEGATE'));
+    assert.ok(codes.has('EXT_TRANSFERFEECONFIG'));
+    assert.ok(codes.has('SHALLOW_DEX_LIQUIDITY'));
+  });
+
+  test('parseGeckoTerminalPools & estimateSwapImpact calculate beginner slippage cleanly', () => {
+    const pools = SG.parseGeckoTerminalPools({
+      data: [
+        {
+          attributes: { name: 'TEST / SOL', reserve_in_usd: '10000', volume_usd: { h24: '5000' } },
+          relationships: { dex: { data: { id: 'raydium' } } }
+        }
+      ]
+    });
+    assert.equal(pools.totalReserveUsd, 10000);
+    assert.equal(pools.pools[0].dex, 'raydium');
+    const sim = SG.estimateSwapImpact(10000, [100, 1000]);
+    assert.equal(sim[0].band, 'MODERATE');
+    assert.equal(sim[1].band, 'HIGH');
+    assert.ok(sim[1].impactPct > 15);
   });
 
   test('Required project files (.env.example, README.md, index.html, style.css, app.js) exist', () => {
