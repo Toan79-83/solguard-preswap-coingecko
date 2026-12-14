@@ -319,3 +319,19 @@ code {
   border-color: rgba(251, 113, 133, 0.6) !important;
   color: #fb7185 !important;
 }
+
+.sparkline-wrap {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.sparkline-wrap svg, .donut-wrap svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.donut-wrap {
+  margin-bottom: 10px;
+}

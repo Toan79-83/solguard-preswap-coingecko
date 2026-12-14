@@ -102,6 +102,7 @@
           <div class="blink-share-row">
             <a id="openBlinkBtn" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm" data-i18n="openBlinkBtn">Run as Solana Blink ↗</a>
             <button id="copyBlinkBtn" type="button" class="btn btn-ghost btn-sm" data-i18n="copyBlinkBtn">Copy Blink URL</button>
+            <button id="copyShareLinkBtn" type="button" class="btn btn-ghost btn-sm">Copy Report Link</button>
             <a id="jupProtectedBtn" href="https://jup.ag/" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Swap Safely on Jupiter ↗</a>
             <button id="exportCertBtn" type="button" class="btn btn-ghost btn-sm">Audit Card SVG</button>
           </div>
@@ -137,6 +138,7 @@
             <strong id="mTop5Val">—</strong>
           </div>
         </div>
+        <div id="priceSparklineWrap" class="sparkline-wrap"></div>
       </article>
 
       <!-- Plain-Language Findings -->
@@ -148,6 +150,7 @@
       <!-- Top Holders SVG Bar Chart -->
       <article class="panel holders-panel">
         <h2 data-i18n="holdersHeading">Top Holder Distribution (% of Supply)</h2>
+        <div id="holderDonutWrap" class="donut-wrap"></div>
         <div id="holdersChart" class="holders-chart"></div>
       </article>
 

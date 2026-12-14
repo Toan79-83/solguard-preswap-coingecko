@@ -160,6 +160,11 @@ function runTests() {
     assert.strictEqual(cmp.saferSymbol, 'JUP');
     assert.ok(cmp.scoreDelta >= 40);
     assert.ok(cmp.metrics.length >= 6);
+
+    const donut = SG.renderHolderDonutSVG(safe.onchain.largestHoldersPct);
+    assert.ok(donut.includes('<svg') && donut.includes('TOP 5'));
+    const spark = SG.renderPriceSparklineSVG([1.0, 1.05, 1.02, 1.1], 10);
+    assert.ok(spark.includes('<svg') && spark.includes('+10.00%'));
   });
 
   test('Required project files (.env.example, README.md, index.html, style.css, app.js) exist', () => {

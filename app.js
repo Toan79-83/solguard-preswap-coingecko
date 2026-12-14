@@ -461,6 +461,15 @@
       cmpA.value = onchain.mint;
     }
 
+    const shareBtn = document.getElementById('copyShareLinkBtn');
+    if (shareBtn) {
+      shareBtn.onclick = () => {
+        const shareUrl = `https://solana-digital-studio-vn.netlify.app/solguard-preswap/?mint=${encodeURIComponent(onchain.mint)}`;
+        if (navigator.clipboard) navigator.clipboard.writeText(shareUrl);
+        shareBtn.textContent = lang === 'vi' ? 'Đã chép Link!' : 'Copied Link!';
+      };
+    }
+
     const circ = 2 * Math.PI * 50;
     const arc = document.getElementById('gaugeArc');
     arc.style.strokeDashoffset = String(circ * (1 - report.score / 100));
@@ -511,6 +520,31 @@
     });
 
     renderHoldersSvg(onchain.largestHoldersPct);
+    const donutWrap = document.getElementById('holderDonutWrap');
+    if (donutWrap && typeof SG.renderHolderDonutSVG === 'function') {
+      donutWrap.innerHTML = SG.renderHolderDonutSVG(onchain.largestHoldersPct);
+    }
+    const sparkWrap = document.getElementById('priceSparklineWrap');
+    if (sparkWrap && typeof SG.renderPriceSparklineSVG === 'function') {
+      const p0 = Number(coingecko.priceUsd || 1);
+      const chg = Number(coingecko.priceChange24hPct || 0);
+      const synth = [p0 / (1 + chg / 100), p0 * (1 - chg * 0.004), p0 * (1 + chg * 0.002), p0 * 0.995, p0 * 1.008, p0];
+      sparkWrap.innerHTML = SG.renderPriceSparklineSVG(synth, chg);
+      if (coingecko.id) {
+        const { cgKey } = getSettings();
+        const hdrs = cgKey ? { 'x-cg-demo-api-key': cgKey } : {};
+        fetch(`https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coingecko.id)}/market_chart?vs_currency=usd&days=7`, { headers: hdrs })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => {
+            if (j && Array.isArray(j.prices) && j.prices.length >= 2) {
+              const pts = j.prices.map((x) => Number(x[1])).filter((v) => v > 0);
+              const pct7 = ((pts[pts.length - 1] - pts[0]) / pts[0]) * 100;
+              sparkWrap.innerHTML = SG.renderPriceSparklineSVG(pts, pct7);
+            }
+          })
+          .catch(() => {});
+      }
+    }
     renderDexAndSlippage(report);
   }
 

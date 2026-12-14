@@ -755,6 +755,71 @@
     };
   }
 
+  /**
+   * Render SVG Donut Chart showing Top-1 Whale %, Top 2-5 Holders %, and Remaining Supply %.
+   */
+  function renderHolderDonutSVG(largestHoldersPct) {
+    const arr = Array.isArray(largestHoldersPct) ? largestHoldersPct.map((v) => Math.max(0, Number(v) || 0)) : [];
+    const top1 = Math.min(100, Number((arr[0] || 0).toFixed(2)));
+    const top2to5 = Math.min(Math.max(0, 100 - top1), Number(arr.slice(1, 5).reduce((s, v) => s + v, 0).toFixed(2)));
+    const rest = Math.max(0, Number((100 - top1 - top2to5).toFixed(2)));
+    const top5 = Number(Math.min(100, top1 + top2to5).toFixed(1));
+
+    const r = 42;
+    const c = 2 * Math.PI * r;
+    const len1 = (top1 / 100) * c;
+    const len2 = (top2to5 / 100) * c;
+    const len3 = Math.max(0, c - len1 - len2);
+
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" width="320" height="120" aria-label="Holder distribution donut">` +
+      `<circle cx="62" cy="60" r="${r}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="14" stroke-dasharray="${len3.toFixed(1)} ${c.toFixed(1)}" stroke-dashoffset="${(-(len1 + len2)).toFixed(1)}" transform="rotate(-90 62 60)"/>` +
+      `<circle cx="62" cy="60" r="${r}" fill="none" stroke="#38bdf8" stroke-width="14" stroke-dasharray="${len2.toFixed(1)} ${c.toFixed(1)}" stroke-dashoffset="${(-len1).toFixed(1)}" transform="rotate(-90 62 60)"/>` +
+      `<circle cx="62" cy="60" r="${r}" fill="none" stroke="${top5 >= 65 ? '#fb7185' : '#14f195'}" stroke-width="14" stroke-dasharray="${len1.toFixed(1)} ${c.toFixed(1)}" stroke-dashoffset="0" transform="rotate(-90 62 60)"/>` +
+      `<text x="62" y="57" text-anchor="middle" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="13" font-weight="800">${top5}%</text>` +
+      `<text x="62" y="71" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">TOP 5</text>` +
+      `<circle cx="136" cy="34" r="5" fill="${top5 >= 65 ? '#fb7185' : '#14f195'}"/>` +
+      `<text x="148" y="38" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Top 1 Whale: ${top1}%</text>` +
+      `<circle cx="136" cy="60" r="5" fill="#38bdf8"/>` +
+      `<text x="148" y="64" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Top 2–5: ${top2to5}%</text>` +
+      `<circle cx="136" cy="86" r="5" fill="rgba(148,163,184,0.5)"/>` +
+      `<text x="148" y="90" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">Remaining: ${rest}%</text>` +
+      `</svg>`
+    );
+  }
+
+  /**
+   * Render compact 7-day price sparkline SVG for Pre-Swap consumer orientation.
+   */
+  function renderPriceSparklineSVG(prices, changePct = 0) {
+    const clean = (Array.isArray(prices) ? prices : []).map(Number).filter((v) => Number.isFinite(v) && v > 0);
+    const w = 360;
+    const h = 76;
+    if (clean.length < 2) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><text x="10" y="42" fill="#94a3b8" font-size="11">7D price sparkline unavailable</text></svg>`;
+    }
+    const minP = Math.min(...clean);
+    const maxP = Math.max(...clean);
+    const span = Math.max(maxP - minP, minP * 0.01, 1e-9);
+    const padX = 8;
+    const padY = 18;
+    const plotW = w - padX * 2;
+    const plotH = h - padY - 12;
+    const color = Number(changePct) >= 0 ? '#14f195' : '#fb7185';
+    const pts = clean.map((p, i) => {
+      const x = padX + (i / (clean.length - 1)) * plotW;
+      const y = padY + ((maxP - p) / span) * plotH;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const retVal = Number(changePct);
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-label="7D price sparkline">` +
+      `<text x="${padX}" y="12" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="10" font-weight="700">7D COINGECKO TREND (${retVal >= 0 ? '+' : ''}${retVal.toFixed(2)}%)</text>` +
+      `<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts.join(' ')}"/>` +
+      `</svg>`
+    );
+  }
+
   return {
     PRESET_TOKENS,
     DEMO_FALLBACKS,
@@ -768,6 +833,8 @@
     parseWalletHoldings,
     parseSolanaOnchainData,
     computePreSwapReport,
-    compareTokensSideBySide
+    compareTokensSideBySide,
+    renderHolderDonutSVG,
+    renderPriceSparklineSVG
   };
 });
