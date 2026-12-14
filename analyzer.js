@@ -404,7 +404,53 @@
     };
   }
 
-  function computePreSwapReport(onchain, coingecko, dexPools = null) {
+  function parseJupiterQuote(raw, outDecimals = 6) {
+    if (!raw || typeof raw !== 'object' || !raw.outAmount) {
+      return {
+        isRoutable: false,
+        outAmountUi: 0,
+        priceImpactPct: null,
+        routeLabels: []
+      };
+    }
+    const rawOut = Number(raw.outAmount || 0);
+    const outAmountUi = Number((rawOut / Math.pow(10, Number(outDecimals || 0))).toFixed(6));
+    const impactRaw = Number(raw.priceImpactPct);
+    const priceImpactPct = Number.isFinite(impactRaw) ? Number((impactRaw * 100).toFixed(3)) : null;
+    const plan = Array.isArray(raw.routePlan) ? raw.routePlan : [];
+    const routeLabels = [];
+    for (const hop of plan) {
+      const lbl = hop && hop.swapInfo && hop.swapInfo.label;
+      if (lbl && !routeLabels.includes(lbl)) routeLabels.push(lbl);
+    }
+    return {
+      isRoutable: outAmountUi > 0,
+      outAmountUi,
+      priceImpactPct,
+      routeLabels
+    };
+  }
+
+  function parseWalletHoldings(tokenAccountsResult) {
+    const list = (tokenAccountsResult && Array.isArray(tokenAccountsResult.value))
+      ? tokenAccountsResult.value
+      : [];
+    return list
+      .map((item) => {
+        const info = item && item.account && item.account.data && item.account.data.parsed && item.account.data.parsed.info;
+        const ta = info && info.tokenAmount;
+        return {
+          mint: (info && info.mint) || '',
+          uiAmount: Number((ta && ta.uiAmount) || 0),
+          decimals: Number((ta && ta.decimals) || 0)
+        };
+      })
+      .filter((h) => h.mint && h.uiAmount > 0)
+      .sort((a, b) => b.uiAmount - a.uiAmount)
+      .slice(0, 12);
+  }
+
+  function computePreSwapReport(onchain, coingecko, dexPools = null, jupiterQuote = null) {
     let score = 100;
     const findings = [];
 
@@ -605,6 +651,41 @@
       }
     }
 
+    // 6. Live Jupiter DEX Aggregator Route & Swap Verification
+    if (jupiterQuote && typeof jupiterQuote.isRoutable === 'boolean') {
+      if (!jupiterQuote.isRoutable) {
+        addFinding(
+          'HIGH',
+          'NO_JUPITER_ROUTE',
+          'No Live Jupiter DEX Swap Route Found',
+          'Không tìm thấy đường swap trực tiếp trên Jupiter DEX',
+          'Jupiter aggregator returned no route from 1 SOL to this mint (possible honeypot or frozen pool).',
+          'Jupiter không tìm thấy tuyến swap hợp lệ từ 1 SOL (cẩn thận token thanh khoản chết hoặc honeypot).',
+          18
+        );
+      } else if (typeof jupiterQuote.priceImpactPct === 'number' && jupiterQuote.priceImpactPct >= 5) {
+        addFinding(
+          'HIGH',
+          'JUPITER_HIGH_IMPACT',
+          `High Quoted Swap Impact (${jupiterQuote.priceImpactPct}%)`,
+          `Cảnh báo trượt giá thực tế cao trên Jupiter (${jupiterQuote.priceImpactPct}%)`,
+          `Live 1 SOL swap routes via ${jupiterQuote.routeLabels.join(' → ') || 'Solana DEX'} with severe price impact.`,
+          `Lệnh thử 1 SOL qua ${jupiterQuote.routeLabels.join(' → ') || 'Solana DEX'} bị trượt giá mạnh.`,
+          12
+        );
+      } else {
+        addFinding(
+          'PASS',
+          'JUPITER_ROUTABLE',
+          `Live Jupiter Route Active (${jupiterQuote.routeLabels.join(' + ') || 'DEX'})`,
+          `Có tuyến Swap thật qua Jupiter (${jupiterQuote.routeLabels.join(' + ') || 'DEX'})`,
+          `1 SOL quotes ${jupiterQuote.outAmountUi.toLocaleString('en-US')} tokens with ${jupiterQuote.priceImpactPct ?? 0}% price impact.`,
+          `1 SOL quy đổi được ~${jupiterQuote.outAmountUi.toLocaleString('en-US')} token, trượt giá ${jupiterQuote.priceImpactPct ?? 0}%.`,
+          0
+        );
+      }
+    }
+
     score = Math.max(0, Math.min(100, Math.round(score)));
     let verdict = 'SAFE';
     if (score < 50) verdict = 'HIGH_RISK';
@@ -620,6 +701,7 @@
       tokenExtensions,
       dexPools: effectivePools,
       slippageSim,
+      jupiterQuote,
       findings
     };
   }
@@ -633,6 +715,8 @@
     parseToken2022Extensions,
     parseGeckoTerminalPools,
     estimateSwapImpact,
+    parseJupiterQuote,
+    parseWalletHoldings,
     parseSolanaOnchainData,
     computePreSwapReport
   };

@@ -123,6 +123,30 @@ function runTests() {
     assert.ok(sim[1].impactPct > 15);
   });
 
+  test('parseJupiterQuote & parseWalletHoldings parse swap route & SPL holdings cleanly', () => {
+    const jq = SG.parseJupiterQuote({
+      outAmount: '286050082',
+      priceImpactPct: '0.0012',
+      routePlan: [{ swapInfo: { label: 'Raydium CLMM' } }, { swapInfo: { label: 'Orca Whirlpool' } }]
+    }, 6);
+    assert.equal(jq.isRoutable, true);
+    assert.ok(jq.outAmountUi > 286);
+    assert.deepEqual(jq.routeLabels, ['Raydium CLMM', 'Orca Whirlpool']);
+
+    const holdings = SG.parseWalletHoldings({
+      value: [
+        { account: { data: { parsed: { info: { mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', tokenAmount: { uiAmount: 42.5, decimals: 6 } } } } } },
+        { account: { data: { parsed: { info: { mint: 'EmptyMint1111111111111111111111111111111111', tokenAmount: { uiAmount: 0, decimals: 6 } } } } } }
+      ]
+    });
+    assert.equal(holdings.length, 1);
+    assert.equal(holdings[0].uiAmount, 42.5);
+
+    const jup = SG.DEMO_FALLBACKS['JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'];
+    const repNoRoute = SG.computePreSwapReport(jup.onchain, jup.coingecko, jup.dexPools, { isRoutable: false, outAmountUi: 0, priceImpactPct: null, routeLabels: [] });
+    assert.ok(repNoRoute.findings.some((f) => f.code === 'NO_JUPITER_ROUTE'));
+  });
+
   test('Required project files (.env.example, README.md, index.html, style.css, app.js) exist', () => {
     for (const file of ['index.html', 'style.css', 'analyzer.js', 'app.js', '.env.example', 'README.md']) {
       assert.ok(fs.existsSync(path.join(__dirname, file)), `Missing ${file}`);

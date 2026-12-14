@@ -39,7 +39,7 @@
           <input
             id="mintInput"
             type="text"
-            placeholder="Paste Solana token mint address (e.g. JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN)"
+            placeholder="Paste Solana mint address OR type a token name (e.g. jupiter, bonk, pyth)..."
             autocomplete="off"
             spellcheck="false"
           />
@@ -65,8 +65,13 @@
           <span id="walletBadge" class="status-pill" data-i18n="notConnected">Not connected</span>
         </div>
         <p id="walletInfoText" class="wallet-sub" data-i18n="walletSub">
-          Connect Phantom/Solflare or inspect any mint directly without connecting.
+          Connect Phantom/Solflare or paste any Solana wallet to audit your holdings.
         </p>
+        <div class="wallet-scan-row">
+          <input id="walletScanInput" type="text" placeholder="Optional wallet address to scan..." spellcheck="false" />
+          <button id="scanWalletBtn" type="button" class="btn btn-outline btn-sm" data-i18n="scanWalletBtn">Scan Holdings</button>
+        </div>
+        <div id="walletHoldingsList" class="pool-pills"></div>
         <div class="cg-attribution">
           <span>Market data powered by</span>
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API ↗</a>
@@ -153,6 +158,7 @@
           </div>
         </div>
         <div id="slippageSimGrid" class="sim-grid"></div>
+        <p id="jupRouteSummary" class="jup-route-line"></p>
         <div id="dexPoolsList" class="pool-pills"></div>
       </article>
     </section>

@@ -33,6 +33,7 @@
       dexSimHeading: 'Live DEX Pool Depth & Beginner Swap Impact Simulator',
       openBlinkBtn: 'Run as Solana Blink ↗',
       copyBlinkBtn: 'Copy Blink URL',
+      scanWalletBtn: 'Scan Holdings',
       marketHeading: 'Live Solana Ecosystem Market Feed (CoinGecko)',
       marketSub: 'Click any token below to inspect its live market liquidity & Solana on-chain authorities.',
       refreshBtn: 'Refresh Live Feed',
@@ -70,6 +71,7 @@
       dexSimHeading: 'Độ sâu Bể DEX & Dự báo Trượt giá cho Người mới',
       openBlinkBtn: 'Mở dạng Solana Blink ↗',
       copyBlinkBtn: 'Chép Link Blink',
+      scanWalletBtn: 'Quét Ví',
       marketHeading: 'Thị trường Hệ sinh thái Solana (CoinGecko Live)',
       marketSub: 'Bấm vào bất kỳ token nào bên dưới để kiểm tra thanh khoản và quyền on-chain.',
       refreshBtn: 'Làm mới dữ liệu',
@@ -99,7 +101,7 @@
       if (dict[k]) el.textContent = dict[k];
     });
     if (lastRendered) {
-      renderReport(lastRendered.onchain, lastRendered.coingecko, lastRendered.sourceMode, lastRendered.dexPools);
+      renderReport(lastRendered.onchain, lastRendered.coingecko, lastRendered.sourceMode, lastRendered.dexPools, lastRendered.jupiterQuote);
     }
   }
 
@@ -144,13 +146,62 @@
     return SG.parseGeckoTerminalPools(raw);
   }
 
-  async function fetchLiveReport(mint) {
+  async function fetchJupiterQuoteLive(mint, outDecimals) {
+    if (mint === 'So11111111111111111111111111111111111111112') {
+      return { isRoutable: true, outAmountUi: 1, priceImpactPct: 0, routeLabels: ['Native SOL'] };
+    }
+    const url = `https://lite-api.jup.ag/swap/v1/quote?inputMint=So11111111111111111111111111111111111111112&outputMint=${encodeURIComponent(mint)}&amount=1000000000&slippageBps=50`;
+    const res = await fetch(url);
+    if (res.status === 400 || res.status === 404) {
+      return SG.parseJupiterQuote(null, outDecimals);
+    }
+    if (!res.ok) throw new Error(`Jupiter HTTP ${res.status}`);
+    const json = await res.json();
+    return SG.parseJupiterQuote(json, outDecimals);
+  }
+
+  async function resolveSearchToMint(rawQuery, cgKey) {
+    const clean = (rawQuery || '').trim();
+    if (!clean) return clean;
+    if (clean === 'SIMULATED_HIGH_RISK_DEMO' || SG.isValidSolanaMint(clean)) return clean;
+
+    const lower = clean.toLowerCase();
+    const preset = SG.PRESET_TOKENS.find(
+      (t) => t.symbol.toLowerCase() === lower || t.name.toLowerCase() === lower || t.coingeckoId.toLowerCase() === lower
+    );
+    if (preset) return preset.mint;
+
+    const headers = cgKey ? { 'x-cg-demo-api-key': cgKey } : {};
+    const searchRes = await fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(clean)}`, { headers });
+    if (!searchRes.ok) throw new Error(`CoinGecko search HTTP ${searchRes.status}`);
+    const searchData = await searchRes.json();
+    const candidates = Array.isArray(searchData.coins) ? searchData.coins.slice(0, 4) : [];
+    for (const c of candidates) {
+      const detailRes = await fetch(
+        `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(c.id)}?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false`,
+        { headers }
+      );
+      if (!detailRes.ok) continue;
+      const detail = await detailRes.json();
+      if (detail && detail.platforms && detail.platforms.solana) {
+        return detail.platforms.solana;
+      }
+    }
+    throw new Error(lang === 'vi'
+      ? `Không tìm thấy token Solana phù hợp cho "${clean}". Thử dán trực tiếp địa chỉ Mint.`
+      : `No Solana SPL mint found for "${clean}". Paste a Solana mint address directly.`);
+  }
+
+  async function fetchLiveReport(mintInput) {
+    const { cgKey, rpcUrl } = getSettings();
+    const mint = await resolveSearchToMint(mintInput, cgKey);
     if (mint === 'SIMULATED_HIGH_RISK_DEMO') {
       const sim = SG.DEMO_FALLBACKS.SIMULATED_HIGH_RISK_DEMO;
       return {
         onchain: sim.onchain,
         coingecko: sim.coingecko,
         dexPools: sim.dexPools,
+        jupiterQuote: { isRoutable: false, outAmountUi: 0, priceImpactPct: null, routeLabels: [] },
         sourceMode: 'DEMO SIMULATION'
       };
     }
@@ -160,10 +211,10 @@
         : 'Invalid Solana SPL Mint address (must decode to 32-byte Base58).');
     }
 
-    const { cgKey, rpcUrl } = getSettings();
     let onchain = null;
     let coingecko = null;
     let dexPools = null;
+    let jupiterQuote = null;
     let usedFallback = false;
 
     try {
@@ -212,10 +263,17 @@
       }
     }
 
+    try {
+      jupiterQuote = await fetchJupiterQuoteLive(mint, onchain.decimals);
+    } catch (err) {
+      jupiterQuote = null;
+    }
+
     return {
       onchain,
       coingecko,
       dexPools,
+      jupiterQuote,
       sourceMode: usedFallback ? 'SNAPSHOT FALLBACK' : 'LIVE API + RPC + DEX'
     };
   }
@@ -318,11 +376,29 @@
       pill.textContent = `${String(p.dex || 'DEX').toUpperCase()} • ${p.name} • LP ${fmtUsd(p.reserveUsd)}`;
       poolsEl.appendChild(pill);
     });
+
+    const jupLine = document.getElementById('jupRouteSummary');
+    if (jupLine) {
+      const jq = report.jupiterQuote;
+      if (!jq) {
+        jupLine.textContent = '';
+      } else if (!jq.isRoutable) {
+        jupLine.style.color = '#fb7185';
+        jupLine.textContent = lang === 'vi'
+          ? '⚠️ Jupiter DEX: Không tìm thấy tuyến swap cho 1 SOL!'
+          : '⚠️ Jupiter Aggregator: No live swap route for 1 SOL!';
+      } else {
+        jupLine.style.color = jq.priceImpactPct >= 5 ? '#f59e0b' : '#14f195';
+        jupLine.textContent = lang === 'vi'
+          ? `⚡ Tuyến Jupiter thực tế: 1 SOL → ~${jq.outAmountUi.toLocaleString('en-US')} token (${jq.routeLabels.join(' → ') || 'Solana DEX'}, trượt giá ${jq.priceImpactPct ?? 0}%)`
+          : `⚡ Live Jupiter Route: 1 SOL → ~${jq.outAmountUi.toLocaleString('en-US')} tokens via ${jq.routeLabels.join(' → ') || 'Solana DEX'} (${jq.priceImpactPct ?? 0}% price impact)`;
+      }
+    }
   }
 
-  function renderReport(onchain, coingecko, sourceMode, dexPools = null) {
-    lastRendered = { onchain, coingecko, sourceMode, dexPools };
-    const report = SG.computePreSwapReport(onchain, coingecko, dexPools);
+  function renderReport(onchain, coingecko, sourceMode, dexPools = null, jupiterQuote = null) {
+    lastRendered = { onchain, coingecko, sourceMode, dexPools, jupiterQuote };
+    const report = SG.computePreSwapReport(onchain, coingecko, dexPools, jupiterQuote);
     document.getElementById('reportSection').hidden = false;
 
     const blinkTarget = `https://solana-digital-studio-vn.netlify.app/.netlify/functions/solana-blink?mint=${encodeURIComponent(onchain.mint)}`;
@@ -393,10 +469,11 @@
 
   async function runInspection(mint) {
     const statusEl = document.getElementById('statusLine');
-    statusEl.textContent = lang === 'vi' ? 'Đang lấy dữ liệu CoinGecko & Solana RPC...' : 'Fetching live CoinGecko market data & Solana on-chain state...';
+    statusEl.textContent = lang === 'vi' ? 'Đang lấy dữ liệu CoinGecko, Jupiter & Solana RPC...' : 'Fetching CoinGecko, Jupiter DEX quote & Solana on-chain state...';
     try {
       const res = await fetchLiveReport(mint.trim());
-      renderReport(res.onchain, res.coingecko, res.sourceMode, res.dexPools);
+      document.getElementById('mintInput').value = res.onchain.mint === 'DemoRiskToken111111111111111111111111111111' ? 'SIMULATED_HIGH_RISK_DEMO' : res.onchain.mint;
+      renderReport(res.onchain, res.coingecko, res.sourceMode, res.dexPools, res.jupiterQuote);
       statusEl.textContent = lang === 'vi'
         ? `Hoàn tất kiểm tra (${res.sourceMode}).`
         : `Inspection completed (${res.sourceMode}).`;
@@ -529,25 +606,71 @@
 
     document.getElementById('refreshMarketsBtn').addEventListener('click', loadMarketsFeed);
 
+    async function scanWalletAddress(walletPk) {
+      const badge = document.getElementById('walletBadge');
+      const info = document.getElementById('walletInfoText');
+      const holdingsEl = document.getElementById('walletHoldingsList');
+      if (!SG.isValidSolanaMint(walletPk)) {
+        info.textContent = lang === 'vi' ? 'Địa chỉ ví Solana không hợp lệ.' : 'Invalid Solana wallet address.';
+        return;
+      }
+      const { rpcUrl } = getSettings();
+      info.textContent = lang === 'vi' ? 'Đang quét số dư & token SPL trong ví...' : 'Scanning on-chain SOL & SPL token holdings...';
+      try {
+        const [bal, tokRes] = await Promise.all([
+          rpcCall(rpcUrl, 'getBalance', [walletPk, { commitment: 'confirmed' }]),
+          rpcCall(rpcUrl, 'getTokenAccountsByOwner', [
+            walletPk,
+            { programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' },
+            { encoding: 'jsonParsed' }
+          ])
+        ]);
+        const sol = ((bal && bal.value) || 0) / 1e9;
+        const holdings = SG.parseWalletHoldings(tokRes);
+        badge.textContent = `${holdings.length} SPL`;
+        badge.classList.add('ok');
+        info.textContent = `${walletPk.slice(0, 6)}...${walletPk.slice(-4)} • ${sol.toFixed(4)} SOL • ${holdings.length} SPL token(s)`;
+        if (holdingsEl) {
+          holdingsEl.textContent = '';
+          holdings.slice(0, 6).forEach((h) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pool-pill pool-pill-btn';
+            btn.textContent = `Audit ${h.mint.slice(0, 4)}…${h.mint.slice(-4)} (${h.uiAmount.toLocaleString('en-US')})`;
+            btn.addEventListener('click', () => runInspection(h.mint));
+            holdingsEl.appendChild(btn);
+          });
+        }
+      } catch (err) {
+        info.textContent = err.message || 'Wallet scan error.';
+      }
+    }
+
+    const scanBtn = document.getElementById('scanWalletBtn');
+    if (scanBtn) {
+      scanBtn.addEventListener('click', () => {
+        const val = (document.getElementById('walletScanInput').value || '').trim();
+        scanWalletAddress(val || PAY_ADDRESS);
+      });
+    }
+
     document.getElementById('connectWalletBtn').addEventListener('click', async () => {
       const provider = window.solana || (window.phantom && window.phantom.solana);
       const badge = document.getElementById('walletBadge');
       const info = document.getElementById('walletInfoText');
       if (!provider) {
         info.textContent = lang === 'vi'
-          ? 'Không thấy extension Phantom/Solflare trên trình duyệt. Bạn vẫn có thể kiểm tra mọi token trực tiếp.'
-          : 'No Phantom/Solflare extension detected. You can still inspect any token mint directly above.';
+          ? 'Không thấy Phantom/Solflare — anh có thể dán ví bất kỳ vào ô bên dưới để quét token.'
+          : 'No Phantom/Solflare detected — paste any Solana wallet below to scan its SPL holdings.';
         return;
       }
       try {
         const resp = await provider.connect();
         const pk = resp.publicKey.toString();
+        document.getElementById('walletScanInput').value = pk;
         badge.textContent = 'Connected';
         badge.classList.add('ok');
-        const { rpcUrl } = getSettings();
-        const bal = await rpcCall(rpcUrl, 'getBalance', [pk, { commitment: 'confirmed' }]);
-        const sol = ((bal && bal.value) || 0) / 1e9;
-        info.textContent = `${pk.slice(0, 6)}...${pk.slice(-4)} • Balance: ${sol.toFixed(4)} SOL`;
+        await scanWalletAddress(pk);
       } catch (err) {
         info.textContent = 'Wallet connection cancelled.';
       }

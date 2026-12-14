@@ -9,10 +9,11 @@
 **SolGuard × CoinGecko** is a consumer-friendly **Pre-Swap Token Safety Checker** for Solana. Before swapping any token on a DEX, users paste a Solana token mint address (or select from the live Solana Ecosystem market feed) and get an instant **0–100 Safety Score** and plain-language risk checklist combining **live CoinGecko market/liquidity data** with **live Solana on-chain authority & holder concentration checks**.
 
 ## How CoinGecko API is Used
-1. **`GET /api/v3/coins/solana/contract/{mint_address}`**: Fetches live USD price, 24h price change, Market Cap, Fully Diluted Valuation (FDV), 24h trading volume, active exchange/DEX tickers, and `trust_score` signals for any Solana SPL token.
+1. **`GET /api/v3/coins/solana/contract/{mint_address}` & `GET /api/v3/search`**: Resolves either a pasted Solana SPL mint address OR any human-readable token name/symbol (e.g. `Jupiter`, `BONK`, `Raydium`) to live USD price, 24h price change, Market Cap, FDV, volume, exchange tickers, and `trust_score`.
 2. **`GET /api/v3/coins/markets?vs_currency=usd&category=solana-ecosystem`**: Powers the live **Solana Ecosystem Scanner** table so consumers can inspect trending Solana tokens in one click.
-3. **CoinGecko Onchain DEX Pools (`GET https://api.geckoterminal.com/api/v2/networks/solana/tokens/{mint}/pools`)**: Inspects real Raydium/Orca/Meteora DEX pool reserve depth (USD) and drives the **$100 / $1,000 / $10,000 Beginner Swap Price Impact Simulator**.
-4. Optional **`x-cg-demo-api-key`** support in the in-app Settings modal (never hardcoded; persisted only in browser `localStorage`) plus graceful offline fallback snapshots if public API rate limits occur.
+3. **CoinGecko Onchain DEX Pools (`GET https://api.geckoterminal.com/api/v2/networks/solana/tokens/{mint}/pools`) + Jupiter Swap v1 Quote (`https://lite-api.jup.ag/swap/v1/quote`)**: Inspects real Raydium/Orca/Meteora DEX pool depth, drives the **$100 / $1,000 / $10,000 Swap Impact Simulator**, and verifies live executable Jupiter swap routeability & price impact before trading.
+4. **1-Click Wallet SPL Holdings Scanner (`getBalance` + `getTokenAccountsByOwner`)**: Paste any Solana wallet (or connect Phantom/Solflare) to list held SPL tokens and audit any holding in one click.
+5. Optional **`x-cg-demo-api-key`** support in the in-app Settings modal (never hardcoded; persisted only in browser `localStorage`) plus graceful offline fallback snapshots if public API rate limits occur.
 
 ## How Solana is Used
 1. **Live Solana Mainnet On-Chain Inspection & Token-2022 Extension Audit (`getAccountInfo` with `jsonParsed`):** Reads the SPL Token / Token-2022 mint account directly from Solana Mainnet RPC to verify **Mint Authority**, **Freeze Authority**, and dangerous Token-2022 extensions (`permanentDelegate`, `transferFeeConfig`, `nonTransferable`, `defaultAccountState`, `mintCloseAuthority`).
