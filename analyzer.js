@@ -706,6 +706,55 @@
     };
   }
 
+  /**
+   * Compare two tokens head-to-head for safer consumer swaps & clone-scam defense.
+   */
+  function compareTokensSideBySide(tokenA, tokenB) {
+    const a = tokenA || {};
+    const b = tokenB || {};
+    const repA = a.report || { score: 0, verdict: 'HIGH_RISK', top5Pct: 100, dexPools: { totalReserveUsd: 0 }, jupiterQuote: { isRoutable: false, priceImpactPct: null } };
+    const repB = b.report || { score: 0, verdict: 'HIGH_RISK', top5Pct: 100, dexPools: { totalReserveUsd: 0 }, jupiterQuote: { isRoutable: false, priceImpactPct: null } };
+    const symA = (a.coingecko && a.coingecko.symbol) || 'TOKEN_A';
+    const symB = (b.coingecko && b.coingecko.symbol) || 'TOKEN_B';
+    const lpA = Number((repA.dexPools && repA.dexPools.totalReserveUsd) || 0);
+    const lpB = Number((repB.dexPools && repB.dexPools.totalReserveUsd) || 0);
+
+    let winnerSide = 'TIE';
+    if (repA.score > repB.score) winnerSide = 'A';
+    else if (repB.score > repA.score) winnerSide = 'B';
+    else if (lpA > lpB) winnerSide = 'A';
+    else if (lpB > lpA) winnerSide = 'B';
+
+    const scoreDelta = Math.abs(repA.score - repB.score);
+    const saferSymbol = winnerSide === 'A' ? symA : (winnerSide === 'B' ? symB : `${symA} = ${symB}`);
+    const riskierSymbol = winnerSide === 'A' ? symB : symA;
+
+    const metrics = [
+      { key: 'Safety Score', valA: `${repA.score}/100 (${repA.verdict})`, valB: `${repB.score}/100 (${repB.verdict})` },
+      { key: 'Mint Authority', valA: a.onchain?.mintAuthority ? 'ACTIVE' : 'Revoked', valB: b.onchain?.mintAuthority ? 'ACTIVE' : 'Revoked' },
+      { key: 'Freeze Authority', valA: a.onchain?.freezeAuthority ? 'ACTIVE' : 'Revoked', valB: b.onchain?.freezeAuthority ? 'ACTIVE' : 'Revoked' },
+      { key: 'DEX Pool Liquidity', valA: `$${Math.round(lpA).toLocaleString('en-US')}`, valB: `$${Math.round(lpB).toLocaleString('en-US')}` },
+      { key: 'Jupiter 1 SOL Route', valA: repA.jupiterQuote?.isRoutable ? `Routable (${repA.jupiterQuote.priceImpactPct ?? 0}% impact)` : 'No route / N/A', valB: repB.jupiterQuote?.isRoutable ? `Routable (${repB.jupiterQuote.priceImpactPct ?? 0}% impact)` : 'No route / N/A' },
+      { key: 'Top 5 Concentration', valA: `${repA.top5Pct ?? 'N/A'}%`, valB: `${repB.top5Pct ?? 'N/A'}%` }
+    ];
+
+    const summaryEn = winnerSide === 'TIE'
+      ? `${symA} and ${symB} tie at ${repA.score}/100 safety score.`
+      : `${saferSymbol} leads ${riskierSymbol} by +${scoreDelta} safety points with cleaner authority/liquidity checks.`;
+    const summaryVi = winnerSide === 'TIE'
+      ? `${symA} và ${symB} đạt điểm an toàn ngang nhau (${repA.score}/100).`
+      : `${saferSymbol} an toàn hơn ${riskierSymbol} (+${scoreDelta} điểm) về quyền kiểm soát & thanh khoản DEX.`;
+
+    return {
+      winnerSide,
+      saferSymbol,
+      scoreDelta,
+      metrics,
+      summaryEn,
+      summaryVi
+    };
+  }
+
   return {
     PRESET_TOKENS,
     DEMO_FALLBACKS,
@@ -718,6 +767,7 @@
     parseJupiterQuote,
     parseWalletHoldings,
     parseSolanaOnchainData,
-    computePreSwapReport
+    computePreSwapReport,
+    compareTokensSideBySide
   };
 });

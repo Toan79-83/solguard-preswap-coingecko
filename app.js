@@ -414,6 +414,53 @@
       };
     }
 
+    const jupBtn = document.getElementById('jupProtectedBtn');
+    if (jupBtn) {
+      if (report.verdict === 'HIGH_RISK') {
+        jupBtn.href = '#reportSection';
+        jupBtn.removeAttribute('target');
+        jupBtn.classList.add('btn-danger-lock');
+        jupBtn.textContent = lang === 'vi' ? '⚠️ Khóa Swap (Rủi ro cao)' : '⚠️ Swap Locked (HIGH RISK)';
+      } else {
+        jupBtn.href = `https://jup.ag/swap/SOL-${encodeURIComponent(onchain.mint)}`;
+        jupBtn.target = '_blank';
+        jupBtn.classList.remove('btn-danger-lock');
+        jupBtn.textContent = lang === 'vi' ? 'Swap An Toàn Trên Jupiter ↗' : 'Swap Safely on Jupiter ↗';
+      }
+    }
+
+    const certBtn = document.getElementById('exportCertBtn');
+    if (certBtn) {
+      certBtn.onclick = () => {
+        const lpStr = fmtUsd(report.dexPools && report.dexPools.totalReserveUsd);
+        const cardSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="880" height="420" viewBox="0 0 880 420">` +
+          `<rect width="880" height="420" rx="18" fill="#070b14"/>` +
+          `<rect x="20" y="20" width="840" height="380" rx="14" fill="#0f172a" stroke="#1e293b"/>` +
+          `<text x="48" y="70" fill="#14f195" font-family="system-ui,sans-serif" font-size="16" font-weight="700">SOLGUARD x COINGECKO PRE-SWAP AUDIT CERTIFICATE</text>` +
+          `<text x="48" y="122" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="30" font-weight="800">${coingecko.name} (${coingecko.symbol})</text>` +
+          `<text x="48" y="156" fill="#94a3b8" font-family="monospace" font-size="14">Mint: ${onchain.mint}</text>` +
+          `<text x="48" y="220" fill="#38bdf8" font-family="system-ui,sans-serif" font-size="48" font-weight="800">${report.score}/100 — ${report.verdict}</text>` +
+          `<text x="48" y="275" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="16">Mint Authority: ${onchain.mintAuthority ? 'ACTIVE' : 'Revoked'}   |   Freeze Authority: ${onchain.freezeAuthority ? 'ACTIVE' : 'Revoked'}</text>` +
+          `<text x="48" y="308" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="16">DEX Liquidity Depth: ${lpStr}   |   Top-5 Concentration: ${report.top5Pct ?? 'N/A'}%</text>` +
+          `<text x="48" y="365" fill="#64748b" font-family="system-ui,sans-serif" font-size="13">Powered by CoinGecko API + Solana RPC + Jupiter Swap v1 • solana-digital-studio-vn.netlify.app/solguard-preswap/</text>` +
+          `</svg>`;
+        const blob = new Blob([cardSvg], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${String(coingecko.symbol || 'token').toLowerCase()}-solguard-audit.svg`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
+
+    const cmpA = document.getElementById('compareMintA');
+    if (cmpA && !cmpA.value.trim()) {
+      cmpA.value = onchain.mint;
+    }
+
     const circ = 2 * Math.PI * 50;
     const arc = document.getElementById('gaugeArc');
     arc.style.strokeDashoffset = String(circ * (1 - report.score / 100));
@@ -698,9 +745,58 @@
       });
     });
 
-    // Run initial check on JUP and load live CoinGecko Solana ecosystem feed
-    document.getElementById('mintInput').value = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
-    runInspection('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN');
+    const compareBtn = document.getElementById('runCompareBtn');
+    if (compareBtn) {
+      compareBtn.addEventListener('click', async () => {
+        const inA = (document.getElementById('compareMintA').value || '').trim();
+        const inB = (document.getElementById('compareMintB').value || '').trim();
+        const banner = document.getElementById('compareSummaryBanner');
+        const grid = document.getElementById('compareGrid');
+        if (!inA || !inB) {
+          if (banner) banner.textContent = lang === 'vi' ? 'Hãy nhập đủ 2 token để so sánh.' : 'Enter both Token A and Token B to compare.';
+          return;
+        }
+        if (banner) {
+          banner.style.color = '#38bdf8';
+          banner.textContent = lang === 'vi' ? 'Đang lấy dữ liệu live cho cả 2 token...' : 'Fetching live RPC, CoinGecko & Jupiter quotes for both tokens...';
+        }
+        try {
+          const [resA, resB] = await Promise.all([fetchLiveReport(inA), fetchLiveReport(inB)]);
+          const repA = SG.computePreSwapReport(resA.onchain, resA.coingecko, resA.dexPools, resA.jupiterQuote);
+          const repB = SG.computePreSwapReport(resB.onchain, resB.coingecko, resB.dexPools, resB.jupiterQuote);
+          const cmp = SG.compareTokensSideBySide(
+            { ...resA, report: repA },
+            { ...resB, report: repB }
+          );
+          if (banner) {
+            banner.style.color = '#14f195';
+            banner.textContent = lang === 'vi' ? cmp.summaryVi : cmp.summaryEn;
+          }
+          if (grid) {
+            grid.textContent = '';
+            const symA = (resA.coingecko && resA.coingecko.symbol) || 'A';
+            const symB = (resB.coingecko && resB.coingecko.symbol) || 'B';
+            cmp.metrics.forEach((m) => {
+              const card = document.createElement('div');
+              card.className = 'compare-card';
+              card.innerHTML = `<small>${m.key}</small><div class="compare-vals"><span><strong>${symA}:</strong> ${m.valA}</span><span><strong>${symB}:</strong> ${m.valB}</span></div>`;
+              grid.appendChild(card);
+            });
+          }
+        } catch (err) {
+          if (banner) {
+            banner.style.color = '#fb7185';
+            banner.textContent = err.message || 'Comparison error';
+          }
+        }
+      });
+    }
+
+    // Parse URL ?mint=... query param for Solana Blink -> App deep-links
+    const urlMint = new URLSearchParams(window.location.search).get('mint');
+    const initialMint = (urlMint && urlMint.trim()) || 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+    document.getElementById('mintInput').value = initialMint;
+    runInspection(initialMint);
     loadMarketsFeed();
   });
 })();

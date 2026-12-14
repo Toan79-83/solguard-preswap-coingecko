@@ -147,6 +147,21 @@ function runTests() {
     assert.ok(repNoRoute.findings.some((f) => f.code === 'NO_JUPITER_ROUTE'));
   });
 
+  test('compareTokensSideBySide identifies safer token vs flagged token cleanly', () => {
+    const safe = SG.DEMO_FALLBACKS['JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'];
+    const risky = SG.DEMO_FALLBACKS.SIMULATED_HIGH_RISK_DEMO;
+    const repA = SG.computePreSwapReport(safe.onchain, safe.coingecko, safe.dexPools, { isRoutable: true, outAmountUi: 100, priceImpactPct: 0.1, routeLabels: ['Whirlpool'] });
+    const repB = SG.computePreSwapReport(risky.onchain, risky.coingecko, risky.dexPools, { isRoutable: false, outAmountUi: 0, priceImpactPct: null, routeLabels: [] });
+    const cmp = SG.compareTokensSideBySide(
+      { ...safe, report: repA },
+      { ...risky, report: repB }
+    );
+    assert.strictEqual(cmp.winnerSide, 'A');
+    assert.strictEqual(cmp.saferSymbol, 'JUP');
+    assert.ok(cmp.scoreDelta >= 40);
+    assert.ok(cmp.metrics.length >= 6);
+  });
+
   test('Required project files (.env.example, README.md, index.html, style.css, app.js) exist', () => {
     for (const file of ['index.html', 'style.css', 'analyzer.js', 'app.js', '.env.example', 'README.md']) {
       assert.ok(fs.existsSync(path.join(__dirname, file)), `Missing ${file}`);
